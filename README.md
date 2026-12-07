@@ -22,3 +22,13 @@ Trunk-based: `main` stays deployable. Feature work happens on branches named
 `type/kebab-title` (e.g. `feat/add-maze-playlist`) and merges back via PR.
 PR descriptions are short summaries; visual changes include screenshots
 committed under `pr-media/`.
+
+## Getting started
+
+```bash
+npm install
+npm run dev:worker   # Cloudflare Worker (wrangler dev) — http://localhost:8789
+npm run dev:web      # Vite dev server — http://localhost:5183
+```
+
+Ports sit one above TotalTossupLive's so both projects can run side by side.
