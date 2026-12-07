@@ -40,14 +40,16 @@ Drop a single-tube TubeTiles SVG export into `mazes/source/` (named
 records in `web/public/mazes/` and the manifest in
 `shared/src/mazes.generated.ts`; commit all three.
 
-## Local playback
+## Watching
 
-Until the live channel exists, the web app plays the shuffled playlist from
-a local clock. Query params for development:
+Run both dev servers, then open `http://localhost:5183/`. The page shows
+whatever the channel is showing, in step with every other viewer.
 
-- `?debug` — transport bar: pick a maze, play/pause, speed, scrub
-- `?maze=maze-73` — pin one maze and loop it
-- `?t=90` — start paused 90 seconds into the sequence
+- `?channel=debug` — a different channel (default `main`); see Channels below
+- `?debug` — a readout of the channel's state, plus Skip/Stop on test channels
+- `?local` — no server: plays a shuffled playlist from this tab's own clock.
+  With `?debug` it gets a transport bar (pick a maze, play/pause, speed,
+  scrub); `?maze=maze-73` pins one maze; `?t=90` starts paused at 90 seconds
 
 ## Channels
 

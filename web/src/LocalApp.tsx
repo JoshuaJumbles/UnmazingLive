@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MAZES } from '@unmazing-live/shared'
+import { DebugBar, type DebugState } from './components/DebugBar'
+import { MazeStage, type Frame } from './components/MazeStage'
+import { loadMaze } from './lib/loadMaze'
+import { LocalPlayer } from './lib/localPlayer'
+import type { PreparedMaze } from './render/prepare'
+import { phaseDurationMs, sceneAt } from './render/scene'
+
+// Local playback (?local): the sequence driven by this tab's own clock, with
+// no server. ?debug shows the transport bar. ?maze=maze-73 pins one maze.
+// ?t=90 starts paused 90 seconds into the sequence (handy for screenshots).
+const params = new URLSearchParams(window.location.search)
+const DEBUG = params.has('debug')
+const PINNED = MAZES.find((maze) => maze.id === params.get('maze')) ?? null
+const START_AT_S = params.has('t') ? Number(params.get('t')) : null
+
+function createPlayer(): LocalPlayer {
+  const player = new LocalPlayer(PINNED)
+  if (START_AT_S !== null && Number.isFinite(START_AT_S)) {
+    player.timeMs = Math.min(START_AT_S * 1000, player.totalMs - 1)
+    player.playing = false
+  }
+  return player
+}
+
+function snapshot(player: LocalPlayer, pinned: boolean): DebugState {
+  return {
+    mazeId: player.maze.id,
+    pinned,
+    phase: player.position.phase,
+    timeMs: player.timeMs,
+    totalMs: player.totalMs,
+    playing: player.playing,
+    rate: player.rate,
+  }
+}
+
+export default function LocalApp() {
+  const playerRef = useRef<LocalPlayer>(null)
+  playerRef.current ??= createPlayer()
+  const player = playerRef.current
+
+  const loaded = useRef<PreparedMaze | null>(null)
+  const pinnedRef = useRef(PINNED !== null)
+  const [mazeId, setMazeId] = useState(player.maze.id)
+  const [debug, setDebug] = useState(() => snapshot(player, pinnedRef.current))
+
+  useEffect(() => {
+    let cancelled = false
+    loadMaze(mazeId).then((maze) => {
+      if (!cancelled) loaded.current = maze
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [mazeId])
+
+  const sync = useCallback(() => {
+    setMazeId(player.maze.id)
+    setDebug(snapshot(player, pinnedRef.current))
+  }, [player])
+
+  // Keep the debug readout moving without re-rendering every frame.
+  useEffect(() => {
+    if (!DEBUG) return
+    const timer = setInterval(sync, 100)
+    return () => clearInterval(timer)
+  }, [sync])
+
+  const frame = useCallback(
+    (deltaMs: number): Frame | null => {
+      if (player.tick(deltaMs)) setMazeId(player.maze.id)
+      const maze = loaded.current
+      // Between mazes the next one may still be loading; draw nothing until it is.
+      if (!maze || maze.maze.id !== player.maze.id) return null
+      const { phase, elapsedMs } = player.position
+      return { maze, ...sceneAt(maze.maze, phase, elapsedMs, phaseDurationMs(maze.maze, phase)) }
+    },
+    [player],
+  )
+
+  return (
+    <>
+      <MazeStage frame={frame} />
+      {DEBUG && (
+        <DebugBar
+          state={debug}
+          onPin={(id) => {
+            pinnedRef.current = id !== null
+            player.pin(MAZES.find((maze) => maze.id === id) ?? null)
+            sync()
+          }}
+          onTogglePlay={() => {
+            player.playing = !player.playing
+            sync()
+          }}
+          onSeek={(timeMs) => {
+            player.timeMs = Math.min(timeMs, player.totalMs - 1)
+            sync()
+          }}
+          onRate={(rate) => {
+            player.rate = rate
+            sync()
+          }}
+        />
+      )}
+    </>
+  )
+}
