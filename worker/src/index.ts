@@ -1,15 +1,34 @@
-// Placeholder until the channel Durable Object lands. Ports 8789/9231 are
-// deliberately one above TotalTossupLive's (8788/9230) so both projects'
-// dev servers can run side by side.
+import { ChannelDurableObject, type Env } from './channelDurableObject';
+import { channelDirectory, presetFor } from './presets';
+
+export { ChannelDurableObject };
+
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === '/channels' && request.method === 'GET') {
-      return Response.json(
-        { channels: [] },
-        { headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } },
-      );
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400' },
+      });
     }
-    return new Response('not found', { status: 404 });
+
+    // The channel directory: a property of the deployed code, not of any
+    // one channel's state, so no Durable Object is woken to serve it.
+    if (url.pathname === '/channels' && request.method === 'GET') {
+      return Response.json({ channels: channelDirectory() }, { headers: CORS });
+    }
+
+    // Each channel is its own Durable Object, addressed by name. Only ids
+    // with a preset are routed: reaching an object creates it, and a
+    // made-up id must not be able to mint a channel.
+    const channelId = url.pathname.match(/^\/channels\/([^/]+)(\/.*)?$/)?.[1];
+    if (!channelId || !presetFor(channelId)) {
+      return new Response('not found', { status: 404, headers: CORS });
+    }
+    return env.CHANNEL.get(env.CHANNEL.idFromName(channelId)).fetch(request);
   },
 };
