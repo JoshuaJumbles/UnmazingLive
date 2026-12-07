@@ -1,0 +1,24 @@
+# Unmazing Live
+
+A perpetually-running display of labyrinthine paths being walked, one maze at
+a time — live, the same for every viewer at once. [unmazing.live](https://unmazing.live)
+
+The mazes are single-path (unicursal) pieces exported as SVG from TubeTiles.
+There is nothing to solve; each one is simply walked, then the channel moves
+on to the next maze in a shuffled playlist, forever.
+
+## Workspaces
+
+- `shared/` — TypeScript types shared by worker and web (snapshot, phases)
+- `worker/` — Cloudflare Worker + Durable Object, the authoritative live channel
+- `web/` — Vite + React frontend that renders the walk
+- `mazes/` — source maze SVGs
+- `ios/` — iOS app (later)
+- `pr-media/` — screenshots referenced from pull requests
+
+## Workflow
+
+Trunk-based: `main` stays deployable. Feature work happens on branches named
+`type/kebab-title` (e.g. `feat/add-maze-playlist`) and merges back via PR.
+PR descriptions are short summaries; visual changes include screenshots
+committed under `pr-media/`.
