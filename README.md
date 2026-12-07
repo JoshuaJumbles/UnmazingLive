@@ -32,3 +32,10 @@ npm run dev:web      # Vite dev server — http://localhost:5183
 ```
 
 Ports sit one above TotalTossupLive's so both projects can run side by side.
+
+## Adding mazes
+
+Drop a single-tube TubeTiles SVG export into `mazes/source/` (named
+`maze-<n>.svg`) and run `npm run ingest`. That regenerates the per-maze
+records in `web/public/mazes/` and the manifest in
+`shared/src/mazes.generated.ts`; commit all three.
