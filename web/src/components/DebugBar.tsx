@@ -1,0 +1,61 @@
+import { MAZES, type WalkPhase } from '@unmazing-live/shared'
+
+export interface DebugState {
+  mazeId: string
+  pinned: boolean
+  phase: WalkPhase
+  timeMs: number
+  totalMs: number
+  playing: boolean
+  rate: number
+}
+
+interface Props {
+  state: DebugState
+  onPin: (mazeId: string | null) => void
+  onTogglePlay: () => void
+  onSeek: (timeMs: number) => void
+  onRate: (rate: number) => void
+}
+
+function clock(ms: number): string {
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** Local-only transport controls, shown with ?debug. */
+export function DebugBar({ state, onPin, onTogglePlay, onSeek, onRate }: Props) {
+  return (
+    <div className="debug-bar">
+      <select value={state.pinned ? state.mazeId : ''} onChange={(e) => onPin(e.target.value || null)}>
+        <option value="">Shuffle ({state.mazeId})</option>
+        {MAZES.map((maze) => (
+          <option key={maze.id} value={maze.id}>
+            {maze.title}
+          </option>
+        ))}
+      </select>
+      <button type="button" onClick={onTogglePlay}>
+        {state.playing ? 'Pause' : 'Play'}
+      </button>
+      <select value={state.rate} onChange={(e) => onRate(Number(e.target.value))}>
+        {[1, 4, 16].map((rate) => (
+          <option key={rate} value={rate}>
+            {rate}×
+          </option>
+        ))}
+      </select>
+      <input
+        type="range"
+        min={0}
+        max={state.totalMs}
+        step={50}
+        value={state.timeMs}
+        onChange={(e) => onSeek(Number(e.target.value))}
+      />
+      <span className="debug-readout">
+        {state.phase} · {clock(state.timeMs)} / {clock(state.totalMs)}
+      </span>
+    </div>
+  )
+}
