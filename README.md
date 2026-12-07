@@ -39,3 +39,12 @@ Drop a single-tube TubeTiles SVG export into `mazes/source/` (named
 `maze-<n>.svg`) and run `npm run ingest`. That regenerates the per-maze
 records in `web/public/mazes/` and the manifest in
 `shared/src/mazes.generated.ts`; commit all three.
+
+## Local playback
+
+Until the live channel exists, the web app plays the shuffled playlist from
+a local clock. Query params for development:
+
+- `?debug` — transport bar: pick a maze, play/pause, speed, scrub
+- `?maze=maze-73` — pin one maze and loop it
+- `?t=90` — start paused 90 seconds into the sequence
