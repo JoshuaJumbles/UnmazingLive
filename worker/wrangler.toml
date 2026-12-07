@@ -4,3 +4,13 @@ compatibility_date = "2026-08-01"
 compatibility_flags = ["nodejs_compat"]
 
 workers_dev = true
+
+# One instance per channel, looked up by name (idFromName("main")) — more
+# channels is just more names, not more configuration.
+[[durable_objects.bindings]]
+name = "CHANNEL"
+class_name = "ChannelDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChannelDurableObject"]

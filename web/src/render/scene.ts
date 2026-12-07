@@ -1,4 +1,4 @@
-import { REST_DURATIONS_MS, walkDurationMs, walkerDistances, type MazeSummary, type WalkPhase } from '@unmazing-live/shared';
+import { DEFAULT_REST_DURATIONS_MS, walkDurationMs, walkerDistances, type MazeSummary, type WalkPhase } from '@unmazing-live/shared';
 
 /** Everything a frame needs beyond the maze itself. */
 export interface Scene {
@@ -14,7 +14,7 @@ export function phaseDurationMs(maze: MazeSummary, phase: WalkPhase): number {
     case 'walking':
       return walkDurationMs(maze);
     default:
-      return REST_DURATIONS_MS[phase];
+      return DEFAULT_REST_DURATIONS_MS[phase];
   }
 }
 

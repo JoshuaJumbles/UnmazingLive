@@ -48,3 +48,35 @@ a local clock. Query params for development:
 - `?debug` — transport bar: pick a maze, play/pause, speed, scrub
 - `?maze=maze-73` — pin one maze and loop it
 - `?t=90` — start paused 90 seconds into the sequence
+
+## Channels
+
+Each channel is one Durable Object: the authoritative clock for a sequence
+of mazes. It publishes a snapshot — which maze, which phase
+(`intro → walking → linger → outro`), and the phase's absolute start/end
+times — and clients render everything from that plus their own clock.
+
+| Channel | Plays | Starts |
+| --- | --- | --- |
+| `main` | every maze, reshuffled each pass, forever | itself |
+| `debug` | every maze in order, about 12× faster, one pass | on request |
+| `solo-<mazeId>` | one maze at the live pace, once | on request |
+
+Channels that don't start themselves wait in `standby` (no alarm, no cost)
+and return to it after their pass. Presets live in `worker/src/presets.ts`;
+the rules for moving between phases are pure functions in
+`worker/src/channel.ts`.
+
+```
+GET  /channels                  what channels exist
+GET  /channels/:id/snapshot     current state
+GET  /channels/:id/ws           WebSocket: a snapshot on connect and on every change
+POST /channels/:id/start        leave standby
+POST /channels/:id/stop         return to standby   (main: ?token=ADMIN_TOKEN)
+POST /channels/:id/skip         end the current phase now   (main: ?token=ADMIN_TOKEN)
+POST /channels/:id/reset        wipe and re-bootstrap   (always ?token=ADMIN_TOKEN)
+```
+
+```bash
+curl -X POST http://localhost:8789/channels/debug/start
+```
