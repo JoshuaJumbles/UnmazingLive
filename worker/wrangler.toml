@@ -5,6 +5,10 @@ compatibility_flags = ["nodejs_compat"]
 
 workers_dev = true
 
+[[routes]]
+pattern = "api.unmazing.live"
+custom_domain = true
+
 # One instance per channel, looked up by name (idFromName("main")) — more
 # channels is just more names, not more configuration.
 [[durable_objects.bindings]]

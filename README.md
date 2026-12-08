@@ -82,3 +82,17 @@ POST /channels/:id/reset        wipe and re-bootstrap   (always ?token=ADMIN_TOK
 ```bash
 curl -X POST http://localhost:8789/channels/debug/start
 ```
+
+## Deploying
+
+Two Cloudflare Workers on the `unmazing.live` zone: the channel worker at
+`api.unmazing.live` and the static site at `unmazing.live`.
+
+```bash
+npx wrangler login        # once per machine; works from any folder
+npm run deploy            # worker first, then web
+```
+
+`npm run deploy:worker` and `npm run deploy:web` deploy one at a time. Stop,
+skip and reset on the `main` channel need an admin token, set once with
+`npx wrangler secret put ADMIN_TOKEN` from `worker/`.
