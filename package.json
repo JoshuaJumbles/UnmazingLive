@@ -13,7 +13,10 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "ingest": "node tools/ingest-mazes.mjs"
+    "ingest": "node tools/ingest-mazes.mjs",
+    "deploy:worker": "npm run deploy --workspace=worker",
+    "deploy:web": "npm run deploy --workspace=web",
+    "deploy": "npm run deploy:worker && npm run deploy:web"
   },
   "engines": {
     "node": ">=20"
