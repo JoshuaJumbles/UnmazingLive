@@ -9,6 +9,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // www is attached to this worker only to be sent to the bare domain,
+    // where the site lives; the site itself is static and can't redirect.
+    if (url.hostname.startsWith('www.')) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
+
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         status: 204,

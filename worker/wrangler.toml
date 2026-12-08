@@ -9,6 +9,11 @@ workers_dev = true
 pattern = "api.unmazing.live"
 custom_domain = true
 
+# Redirects to unmazing.live (see src/index.ts).
+[[routes]]
+pattern = "www.unmazing.live"
+custom_domain = true
+
 # One instance per channel, looked up by name (idFromName("main")) — more
 # channels is just more names, not more configuration.
 [[durable_objects.bindings]]
