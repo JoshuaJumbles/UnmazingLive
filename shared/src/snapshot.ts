@@ -20,6 +20,10 @@ export interface ChannelSnapshot extends PhaseWindow {
 
   /** How this channel walks its mazes. Static for the life of a channel;
    * denormalised here so clients need no per-channel knowledge. */
+  /** The look of this walk. Clients fall back to their default for an id
+   * they do not know (see schemeFor, styleIdFor). */
+  styleId: string;
+  schemeId: string;
   walk: WalkConfig;
 
   /** Mazes this channel has begun since it was created, counting this one. */

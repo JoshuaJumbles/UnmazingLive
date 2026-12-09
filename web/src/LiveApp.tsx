@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, schemeFor, type ChannelPayload } from '@unmazing-live/shared'
+import { schemeFor, type ChannelPayload } from '@unmazing-live/shared'
 import { LookPicker } from './components/LookPicker'
 import { MazeStage, type Frame } from './components/MazeStage'
 import { ChannelConnection } from './lib/channelConnection'
@@ -60,8 +60,9 @@ export default function LiveApp() {
     const duration = current.phaseEndsAt - current.phaseStartedAt
     // Hold at the end of a phase until the channel says what comes next.
     const elapsed = Math.min(duration, Math.max(0, connection.now() - current.phaseStartedAt))
-    const scheme = schemeFor(look.scheme ?? DEFAULT_SCHEME_ID)
-    const style = styleFor(look.style ?? DEFAULT_STYLE_ID)
+    // The channel's look, unless this viewer has picked their own.
+    const scheme = schemeFor(look.scheme ?? current.schemeId)
+    const style = styleFor(look.style ?? current.styleId)
     return { maze, scheme, style, ...sceneAt(maze.maze, current.phase, elapsed, duration, current.walk) }
   }, [connection])
 
@@ -91,6 +92,7 @@ export default function LiveApp() {
             <span className="debug-readout debug-readout-left">
               {payload.phase}
               {payload.mazeId && ` · ${payload.mazeId}`}
+              {payload.mazeId && ` · ${styleFor(payload.styleId).id} + ${schemeFor(payload.schemeId).id}`}
               {payload.phase !== 'standby' && ` · ${clock(payload.phaseEndsAt - connection.now())} left`}
               {payload.nextMazeId && ` · next ${payload.nextMazeId}`}
               {` · walk ${payload.walkNumber}`}
@@ -98,7 +100,12 @@ export default function LiveApp() {
           ) : (
             <span className="debug-readout debug-readout-left">{status.connected ? 'waiting…' : 'connecting…'}</span>
           )}
-          <LookPicker auto={{ style: DEFAULT_STYLE_ID, scheme: DEFAULT_SCHEME_ID }} />
+          <LookPicker
+            auto={{
+              style: styleFor(payload?.styleId).id,
+              scheme: schemeFor(payload?.schemeId).id,
+            }}
+          />
           {interruptible && payload && payload.phase !== 'standby' && (
             <>
               <button type="button" onClick={() => void connection.post('skip')}>
