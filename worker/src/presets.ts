@@ -1,7 +1,11 @@
 import {
   DEFAULT_REST_DURATIONS_MS,
+  DEFAULT_SCHEME_ID,
+  DEFAULT_STYLE_ID,
   DEFAULT_WALK,
   MAZES,
+  SCHEMES,
+  STYLES,
   type ChannelListing,
   type RestDurations,
   type WalkConfig,
@@ -16,8 +20,13 @@ export interface ChannelPreset {
   description: string;
   /** The mazes this channel plays. */
   mazeIds: string[];
-  /** true: each pass through the mazes is in a fresh random order.
-   * false: always in `mazeIds` order, so a run is repeatable. */
+  /** The styles and colour schemes this channel rotates through, one of
+   * each per walk. Each is its own playlist beside the mazes, so the three
+   * drift against each other and combinations keep changing. */
+  styleIds: string[];
+  schemeIds: string[];
+  /** true: each pass through a playlist is in a fresh random order.
+   * false: always in listed order, so a run is repeatable. */
   shuffle: boolean;
   walk: WalkConfig;
   restDurationsMs: RestDurations;
@@ -29,11 +38,15 @@ export interface ChannelPreset {
 }
 
 const ALL_MAZE_IDS = MAZES.map((maze) => maze.id);
+const ALL_STYLE_IDS = STYLES.map((style) => style.id);
+const ALL_SCHEME_IDS = SCHEMES.map((scheme) => scheme.id);
 
 /** The real thing: what unmazing.live shows. Always on. */
 const MAIN_PRESET: ChannelPreset = {
-  description: 'The live channel: every maze, shuffled, forever.',
+  description: 'The live channel: every maze, style and colour scheme, shuffled, forever.',
   mazeIds: ALL_MAZE_IDS,
+  styleIds: ALL_STYLE_IDS,
+  schemeIds: ALL_SCHEME_IDS,
   shuffle: true,
   walk: DEFAULT_WALK,
   restDurationsMs: DEFAULT_REST_DURATIONS_MS,
@@ -45,6 +58,8 @@ const MAIN_PRESET: ChannelPreset = {
 const DEBUG_PRESET: ChannelPreset = {
   description: 'Every maze in order, about 12× faster. Starts on request, plays one pass.',
   mazeIds: ALL_MAZE_IDS,
+  styleIds: ALL_STYLE_IDS,
+  schemeIds: ALL_SCHEME_IDS,
   shuffle: false,
   walk: { dotCount: 3, dotDelayMs: 700, speedTubesPerSec: 168 },
   restDurationsMs: { intro: 1_000, linger: 1_500, outro: 1_000 },
@@ -78,6 +93,8 @@ export function presetFor(channelId: string): ChannelPreset | null {
     return {
       description: `Just ${mazeId}, once, at the live pace.`,
       mazeIds: [mazeId],
+      styleIds: [DEFAULT_STYLE_ID],
+      schemeIds: [DEFAULT_SCHEME_ID],
       shuffle: false,
       walk: DEFAULT_WALK,
       restDurationsMs: DEFAULT_REST_DURATIONS_MS,

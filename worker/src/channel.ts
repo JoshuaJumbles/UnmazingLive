@@ -1,4 +1,4 @@
-import { MAZES, walkDurationMs, type ChannelSnapshot, type WalkPhase } from '@unmazing-live/shared';
+import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, MAZES, walkDurationMs, type ChannelSnapshot, type WalkPhase } from '@unmazing-live/shared';
 import type { ChannelPreset } from './presets';
 
 /**
@@ -13,6 +13,10 @@ export interface ChannelState {
   snapshot: ChannelSnapshot;
   /** Maze ids still to play after the current one, in order. */
   queue: string[];
+  /** Styles and colour schemes still to come, each its own playlist.
+   * Absent on state saved before looks existed. */
+  styleQueue?: string[];
+  schemeQueue?: string[];
 }
 
 /** Returns an integer in [0, n). */
@@ -23,8 +27,12 @@ const MAZES_BY_ID = new Map(MAZES.map((maze) => [maze.id, maze]));
 /** One pass through the preset's mazes, in the order they will play.
  * `avoidFirst` keeps a reshuffle from opening with the maze just shown. */
 export function buildPass(preset: ChannelPreset, random: RandomBelow, avoidFirst: string | null = null): string[] {
-  const pass = [...preset.mazeIds];
-  if (!preset.shuffle) return pass;
+  return orderPass(preset.mazeIds, preset.shuffle, random, avoidFirst);
+}
+
+function orderPass(ids: string[], shuffle: boolean, random: RandomBelow, avoidFirst: string | null): string[] {
+  const pass = [...ids];
+  if (!shuffle) return pass;
   for (let i = pass.length - 1; i > 0; i--) {
     const j = random(i + 1);
     [pass[i], pass[j]] = [pass[j], pass[i]];
@@ -41,10 +49,28 @@ function window(phase: WalkPhase, now: number, durationMs: number) {
 }
 
 function standby(state: ChannelState, now: number): ChannelState {
+  // The look playlists go too, so a test channel's next run starts the same way.
   return {
     queue: [],
     snapshot: { ...state.snapshot, ...window('standby', now, 0), mazeId: null, nextMazeId: null },
   };
+}
+
+/** Takes the next entry of a look playlist, starting a new pass when it
+ * runs out. Unlike mazes, a look playlist never ends: it just goes round. */
+function nextLook(
+  queue: string[] | undefined,
+  ids: string[],
+  shuffle: boolean,
+  random: RandomBelow,
+  last: string | undefined,
+  fallback: string,
+): [string, string[]] {
+  // A deploy can remove a look that an older deploy already queued.
+  let rest = (queue ?? []).filter((id) => ids.includes(id));
+  if (rest.length === 0) rest = orderPass(ids, shuffle, random, last ?? null);
+  const [id = fallback, ...remaining] = rest;
+  return [id, remaining];
 }
 
 /** Puts the next maze on screen, or returns to standby if there is none. */
@@ -61,12 +87,20 @@ function beginNextMaze(state: ChannelState, preset: ChannelPreset, now: number, 
   // it even across the seam between two passes.
   if (rest.length === 0 && preset.autoStart) rest.push(...buildPass(preset, random, mazeId));
 
+  const { shuffle } = preset;
+  const [styleId, styleQueue] = nextLook(state.styleQueue, preset.styleIds, shuffle, random, state.snapshot.styleId, DEFAULT_STYLE_ID);
+  const [schemeId, schemeQueue] = nextLook(state.schemeQueue, preset.schemeIds, shuffle, random, state.snapshot.schemeId, DEFAULT_SCHEME_ID);
+
   return {
     queue: rest,
+    styleQueue,
+    schemeQueue,
     snapshot: {
       ...state.snapshot,
       ...window('intro', now, preset.restDurationsMs.intro),
       mazeId,
+      styleId,
+      schemeId,
       nextMazeId: rest[0] ?? null,
       walk: preset.walk,
       walkNumber: state.snapshot.walkNumber + 1,
@@ -83,6 +117,8 @@ export function createChannel(channelId: string, preset: ChannelPreset, now: num
       ...window('standby', now, 0),
       mazeId: null,
       nextMazeId: null,
+      styleId: DEFAULT_STYLE_ID,
+      schemeId: DEFAULT_SCHEME_ID,
       walk: preset.walk,
       walkNumber: 0,
     },

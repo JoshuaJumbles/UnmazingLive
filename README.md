@@ -69,6 +69,13 @@ times — and clients render everything from that plus their own clock.
 | `debug` | every maze in order, about 12× faster, one pass | on request |
 | `solo-<mazeId>` | one maze at the live pace, once | on request |
 
+Beside its mazes a channel keeps two more playlists, styles and colour
+schemes, and takes the next of each for every walk. The three are different
+lengths, so the combinations keep changing. `main` shuffles them; `debug`
+goes round in order; solo channels use the default look. The snapshot names
+the walk's `styleId` and `schemeId`, and a viewer's own `?style=`/`?scheme=`
+wins over them.
+
 Channels that don't start themselves wait in `standby` (no alarm, no cost)
 and return to it after their pass. Presets live in `worker/src/presets.ts`;
 the rules for moving between phases are pure functions in

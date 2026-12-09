@@ -151,3 +151,61 @@ describe('channel', () => {
     expect(advance(stale, main, 100, seeded()).snapshot.mazeId).toBe(ids[4]);
   });
 });
+
+describe('looks', () => {
+  /** Plays `walks` walks and returns each one's [style, scheme]. */
+  function looks(state: ChannelState, preset: ChannelPreset, walks: number, random = seeded()) {
+    const seen: [string, string][] = [];
+    let now = state.snapshot.phaseEndsAt;
+    while (seen.length < walks && state.snapshot.phase !== 'standby') {
+      if (state.snapshot.phase === 'outro') seen.push([state.snapshot.styleId, state.snapshot.schemeId]);
+      state = advance(state, preset, now, random);
+      now = state.snapshot.phaseEndsAt;
+    }
+    return seen;
+  }
+
+  it('gives every walk a style and scheme the channel plays', () => {
+    for (const [style, scheme] of looks(createChannel('main', main, 0, seeded(3)), main, 40, seeded(3))) {
+      expect(main.styleIds).toContain(style);
+      expect(main.schemeIds).toContain(scheme);
+    }
+  });
+
+  it('goes round each playlist on its own, so combinations drift', () => {
+    const seen = looks(start(createChannel('debug', debug, 0, seeded()), debug, 0, seeded()), debug, ids.length);
+    expect(seen.map(([style]) => style)).toEqual(ids.map((_, i) => debug.styleIds[i % debug.styleIds.length]));
+    expect(seen.map(([, scheme]) => scheme)).toEqual(ids.map((_, i) => debug.schemeIds[i % debug.schemeIds.length]));
+    expect(new Set(seen.map((pair) => pair.join('+'))).size).toBe(debug.styleIds.length * debug.schemeIds.length);
+  });
+
+  it('uses every scheme once per pass and never repeats one back to back', () => {
+    const schemes = looks(createChannel('main', main, 0, seeded(5)), main, 30, seeded(5)).map(([, scheme]) => scheme);
+    const n = main.schemeIds.length;
+    for (let i = 0; i + n <= schemes.length; i += n) expect(new Set(schemes.slice(i, i + n)).size).toBe(n);
+    for (let i = 1; i < schemes.length; i++) expect(schemes[i]).not.toBe(schemes[i - 1]);
+  });
+
+  it('starts a test channel the same way every run', () => {
+    const first = start(createChannel('debug', debug, 0, seeded()), debug, 0, seeded());
+    const again = start(stop(advance(first, debug, 1, seeded()), 2), debug, 3, seeded());
+    expect([again.snapshot.styleId, again.snapshot.schemeId]).toEqual([first.snapshot.styleId, first.snapshot.schemeId]);
+  });
+
+  it('carries on from state saved before looks existed', () => {
+    const old = createChannel('main', main, 0, seeded());
+    delete old.styleQueue;
+    delete old.schemeQueue;
+    delete (old.snapshot as Partial<typeof old.snapshot>).styleId;
+    delete (old.snapshot as Partial<typeof old.snapshot>).schemeId;
+    const [[style, scheme]] = looks(play(old, main, 1).state, main, 1);
+    expect(main.styleIds).toContain(style);
+    expect(main.schemeIds).toContain(scheme);
+  });
+
+  it('plays solo channels in the default look', () => {
+    const solo = presetFor(`solo-${ids[0]}`)!;
+    const state = start(createChannel(`solo-${ids[0]}`, solo, 0, seeded()), solo, 0, seeded());
+    expect([state.snapshot.styleId, state.snapshot.schemeId]).toEqual(['tube', 'classic']);
+  });
+});
