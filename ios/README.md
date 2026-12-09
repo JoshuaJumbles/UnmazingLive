@@ -9,3 +9,22 @@ xcodebuild -project Unmazing.xcodeproj -scheme Unmazing -destination 'generic/pl
 
 The project uses a folder-synchronised group: any file added under
 `Unmazing/` is part of the app, with no project file edit.
+
+## How it works
+
+The app is a second client of the same channel the website watches
+(`api.unmazing.live`), and draws from the same snapshot and clock
+arithmetic, so the two stay in step.
+
+- `Live/` — the channel connection and the maze store. Mazes are fetched
+  from `unmazing.live` as needed and kept on disk.
+- `Model/` — the snapshot, maze and walk-timing types, ported from `shared/`.
+- `Render/` — the drawing: Core Animation shape layers, one per short
+  stretch of the walk.
+- `Generated/` — colour schemes and style names written from `shared/` by
+  `npm run generate:swift`. Re-run it after changing a scheme.
+
+A style has to be drawn once here and once in `web/`. A walk in a style
+this build does not know plays in the default one.
+
+`-channel debug` as a launch argument watches a test channel.

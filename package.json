@@ -16,7 +16,8 @@
     "ingest": "node tools/ingest-mazes.mjs",
     "deploy:worker": "npm run deploy --workspace=worker",
     "deploy:web": "npm run deploy --workspace=web",
-    "deploy": "npm run deploy:worker && npm run deploy:web"
+    "deploy": "npm run deploy:worker && npm run deploy:web",
+    "generate:swift": "node tools/generate-swift.mjs"
   },
   "engines": {
     "node": ">=20"
