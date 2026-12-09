@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
+import type { ColorScheme } from '@unmazing-live/shared'
 import { MazePainter } from '../render/drawMaze'
 import type { PreparedMaze } from '../render/prepare'
 
 export interface Frame {
   maze: PreparedMaze
+  scheme: ColorScheme
   walkers: number[]
   opacity: number
 }
@@ -25,8 +27,8 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
     const layers = { under, dotsUnder, over, dotsOver }
     let raf = 0
     let last = performance.now()
-    // One painter per maze, replaced when the maze changes.
-    let current: { maze: PreparedMaze; painter: MazePainter } | null = null
+    // One painter per maze and scheme, replaced when either changes.
+    let current: { maze: PreparedMaze; scheme: ColorScheme; painter: MazePainter } | null = null
 
     function loop(now: number) {
       // A backgrounded tab stops firing frames; don't replay the gap as one leap.
@@ -35,7 +37,11 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
 
       const next = frameRef.current(delta)
       if (next) {
-        if (current?.maze !== next.maze) current = { maze: next.maze, painter: new MazePainter(next.maze, layers) }
+        if (current?.maze !== next.maze || current.scheme !== next.scheme) {
+          current = { maze: next.maze, scheme: next.scheme, painter: new MazePainter(next.maze, layers, next.scheme) }
+          // The room changes colour with the maze; CSS eases it across.
+          document.body.style.backgroundColor = next.scheme.background
+        }
         current.painter.draw(next.walkers, {
           width: stage.clientWidth,
           height: stage.clientHeight,

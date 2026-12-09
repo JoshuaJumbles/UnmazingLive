@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChannelPayload } from '@unmazing-live/shared'
+import { DEFAULT_SCHEME_ID, schemeFor, type ChannelPayload } from '@unmazing-live/shared'
+import { LookPicker } from './components/LookPicker'
 import { MazeStage, type Frame } from './components/MazeStage'
 import { ChannelConnection } from './lib/channelConnection'
 import { CHANNEL_ID, DEBUG } from './lib/config'
 import { loadMaze, peekMaze } from './lib/loadMaze'
+import { look } from './lib/look'
 import { sceneAt } from './render/scene'
 
 function clock(ms: number): string {
@@ -57,7 +59,8 @@ export default function LiveApp() {
     const duration = current.phaseEndsAt - current.phaseStartedAt
     // Hold at the end of a phase until the channel says what comes next.
     const elapsed = Math.min(duration, Math.max(0, connection.now() - current.phaseStartedAt))
-    return { maze, ...sceneAt(maze.maze, current.phase, elapsed, duration, current.walk) }
+    const scheme = schemeFor(look.schemeId ?? DEFAULT_SCHEME_ID)
+    return { maze, scheme, ...sceneAt(maze.maze, current.phase, elapsed, duration, current.walk) }
   }, [connection])
 
   const interruptible = CHANNEL_ID !== 'main'
@@ -93,6 +96,7 @@ export default function LiveApp() {
           ) : (
             <span className="debug-readout debug-readout-left">{status.connected ? 'waiting…' : 'connecting…'}</span>
           )}
+          <LookPicker autoSchemeId={DEFAULT_SCHEME_ID} />
           {interruptible && payload && payload.phase !== 'standby' && (
             <>
               <button type="button" onClick={() => void connection.post('skip')}>
