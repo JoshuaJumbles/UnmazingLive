@@ -1,0 +1,97 @@
+import UIKit
+
+/// A colour scheme, ready to draw with; see shared/src/scheme.ts.
+final class ColorScheme {
+    let id: String
+    let background: UIColor
+    let wall: UIColor
+    let path: UIColor
+    let cell: UIColor
+    let trail: [UIColor]
+    let dots: [UIColor]
+
+    private init(_ data: SchemeData) {
+        id = data.id
+        background = UIColor(css: data.background)
+        wall = UIColor(css: data.wall)
+        path = UIColor(css: data.path)
+        cell = UIColor(css: data.cell)
+        trail = data.trail.map(UIColor.init(css:))
+        dots = data.dots.map(UIColor.init(css:))
+    }
+
+    private static let all = GeneratedLooks.schemes.map(ColorScheme.init)
+
+    /// The scheme with this id, or the default: a build that has never
+    /// heard of a newer scheme still plays, in a look it knows.
+    static func named(_ id: String?) -> ColorScheme {
+        all.first { $0.id == id } ?? all.first { $0.id == GeneratedLooks.defaultSchemeId } ?? all[0]
+    }
+}
+
+/// How one style draws, as settings for MazeLayers. A port of
+/// web/src/render/styles.ts; widths are in maze units.
+final class MazeStyle {
+    let id: String
+    let room: (ColorScheme) -> UIColor
+    let lineWidth: (Maze) -> Double
+    /// Whether the whole path sits on a wall-coloured outline.
+    let walled: Bool
+    /// What an over-strand is backed with, so the strand beneath reads as
+    /// passing under it.
+    let backingWidth: (Maze) -> Double
+    let backing: (ColorScheme) -> UIColor
+    /// Whether the tiling and frame behind the maze are drawn.
+    let tiling: Bool
+    let dotRadius: (Maze) -> Double
+
+    private init(
+        id: String, room: @escaping (ColorScheme) -> UIColor, lineWidth: @escaping (Maze) -> Double, walled: Bool,
+        backingWidth: @escaping (Maze) -> Double, backing: @escaping (ColorScheme) -> UIColor, tiling: Bool,
+        dotRadius: @escaping (Maze) -> Double
+    ) {
+        self.id = id
+        self.room = room
+        self.lineWidth = lineWidth
+        self.walled = walled
+        self.backingWidth = backingWidth
+        self.backing = backing
+        self.tiling = tiling
+        self.dotRadius = dotRadius
+    }
+
+    /// Fat tubes with black walls, weaving over and under each other.
+    static let tube = MazeStyle(
+        id: "tube", room: { $0.background }, lineWidth: { $0.tubeWidth }, walled: true,
+        backingWidth: { $0.wallWidth }, backing: { $0.wall }, tiling: true, dotRadius: { $0.tubeWidth * 0.62 }
+    )
+
+    private static let all = [tube]
+
+    /// The style with this id, or the default; see ColorScheme.named.
+    static func named(_ id: String?) -> MazeStyle {
+        all.first { $0.id == id } ?? tube
+    }
+}
+
+extension UIColor {
+    /// "#rrggbb" or "rgba(r, g, b, a)", the two forms the schemes use.
+    convenience init(css: String) {
+        if css.hasPrefix("#"), let value = UInt32(css.dropFirst(), radix: 16) {
+            self.init(
+                red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255, alpha: 1
+            )
+            return
+        }
+        let parts = css.drop { $0 != "(" }.dropFirst().prefix { $0 != ")" }
+            .split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        if parts.count >= 3 {
+            self.init(
+                red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255, alpha: parts.count > 3 ? parts[3] : 1
+            )
+        } else {
+            self.init(white: 0.5, alpha: 1)
+        }
+    }
+}
