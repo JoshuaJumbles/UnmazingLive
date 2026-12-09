@@ -6,24 +6,47 @@ import UIKit
 struct MazeStage: UIViewRepresentable {
     let client: ChannelClient
     let mazes: MazeStore
+    let glow: GlowLink
 
     func makeUIView(context: Context) -> MazeStageView {
-        MazeStageView(client: client, mazes: mazes)
+        MazeStageView(client: client, mazes: mazes, glow: glow)
     }
 
     func updateUIView(_ view: MazeStageView, context: Context) {}
 }
 
+/// Where the stage hands its glow to be blurred. Core Animation has no
+/// blur of its own to offer, but SwiftUI does: the stage draws the glow
+/// solid into `view`, and ContentView blurs that view and adds it on top.
+@MainActor
+final class GlowLink: ObservableObject {
+    let view = UIView()
+    @Published var blur: CGFloat = 0
+}
+
+struct GlowHost: UIViewRepresentable {
+    let link: GlowLink
+
+    func makeUIView(context: Context) -> UIView {
+        link.view.isUserInteractionEnabled = false
+        return link.view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
+}
+
 final class MazeStageView: UIView {
     private let client: ChannelClient
     private let mazes: MazeStore
+    private let glow: GlowLink
     private var link: CADisplayLink?
     /// What the current layers were built for; rebuilt when any part changes.
     private var built: (maze: PreparedMaze, scheme: ColorScheme, style: MazeStyle, rect: CGRect, dots: Int, layers: MazeLayers)?
 
-    init(client: ChannelClient, mazes: MazeStore) {
+    init(client: ChannelClient, mazes: MazeStore, glow: GlowLink) {
         self.client = client
         self.mazes = mazes
+        self.glow = glow
         super.init(frame: .zero)
         backgroundColor = ColorScheme.named(nil).background
         isUserInteractionEnabled = false
@@ -66,8 +89,11 @@ final class MazeStageView: UIView {
         if built == nil || built!.maze !== maze || built!.scheme !== scheme || built!.style !== style
             || built!.rect != rect || built!.dots != scene.walkers.count {
             built?.layers.root.removeFromSuperlayer()
+            built?.layers.glow?.removeFromSuperlayer()
             let layers = MazeLayers(prepared: maze, scheme: scheme, style: style, in: rect, dotCount: scene.walkers.count)
             layer.addSublayer(layers.root)
+            if let light = layers.glow { glow.view.layer.addSublayer(light) }
+            if glow.blur != layers.glowBlur { glow.blur = layers.glowBlur }
             built = (maze, scheme, style, rect, scene.walkers.count, layers)
             // The room changes colour with the look, eased across.
             let room = style.room(scheme)
@@ -78,9 +104,11 @@ final class MazeStageView: UIView {
 
         built?.layers.update(walkers: scene.walkers)
         built?.layers.root.opacity = Float(scene.opacity)
+        built?.layers.glow?.opacity = Float(scene.opacity)
     }
 
     private func hide() {
         built?.layers.root.opacity = 0
+        built?.layers.glow?.opacity = 0
     }
 }

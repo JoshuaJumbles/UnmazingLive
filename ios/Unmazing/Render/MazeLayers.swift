@@ -18,12 +18,18 @@ import UIKit
 /// onto canvases instead.
 final class MazeLayers {
     let root = CALayer()
+    /// The light the trails give off, in styles that glow: drawn solid here,
+    /// then blurred and added on top by whoever hosts it. Nil otherwise.
+    let glow: CALayer?
+    /// How much to blur `glow` by, in points.
+    let glowBlur: CGFloat
 
     private struct Stretch {
         let from: Double
         let to: Double
         let over: Bool
         let layer: CAShapeLayer
+        let light: CAShapeLayer?
         /// How many dots had fully passed when the colour was last set.
         var passed = -1
     }
@@ -33,9 +39,11 @@ final class MazeLayers {
     private let lineWidth: CGFloat
     private var stretches: [Stretch] = []
     private var partials: [CAShapeLayer] = []
+    private var partialLights: [CAShapeLayer] = []
     /// Which stretch each dot's part-way layer currently traces.
     private var partialStretch: [Int] = []
-    private var rooms: [(room: Maze.Room, fill: CAShapeLayer, reached: Int)] = []
+    private var rooms: [(room: Maze.Room, fill: CAShapeLayer, light: CAShapeLayer?, reached: Int)] = []
+    private let ringRooms: Bool
     private var dots: [CALayer] = []
     private let under = CALayer()
     private let dotsUnder = CALayer()
@@ -60,6 +68,10 @@ final class MazeLayers {
             translationX: rect.midX - maze.width * scale / 2, y: rect.midY - maze.height * scale / 2
         ).scaledBy(x: scale, y: scale)
         lineWidth = style.lineWidth(maze) * scale
+        ringRooms = style.ringRooms
+        let glowWidth = style.glowWidth.map { $0(maze) * scale }
+        glow = glowWidth == nil ? nil : CALayer()
+        glowBlur = (glowWidth ?? 0) * 0.7
 
         for group in [under, dotsUnder, over, dotsOver] { root.addSublayer(group) }
 
@@ -97,7 +109,9 @@ final class MazeLayers {
             prepared.trace(path, from: from, to: to, using: place)
             let layer = stroke(path, scheme.path, lineWidth, cap: isOver ? .butt : .round)
             (isOver ? over : under).addSublayer(layer)
-            stretches.append(Stretch(from: from, to: to, over: isOver, layer: layer))
+            let light = glowWidth.map { stroke(path, .clear, $0, cap: .round) }
+            if let light { glow?.addSublayer(light) }
+            stretches.append(Stretch(from: from, to: to, over: isOver, layer: layer, light: light))
         }
 
         for k in 0..<dotCount {
@@ -106,6 +120,13 @@ final class MazeLayers {
             partial.zPosition = CGFloat(1 + k)
             partial.isHidden = true
             partials.append(partial)
+            if let glowWidth {
+                let light = stroke(CGMutablePath(), scheme.trail[min(k, scheme.trail.count - 1)], glowWidth, cap: .round)
+                light.zPosition = CGFloat(1 + k)
+                light.isHidden = true
+                glow?.addSublayer(light)
+                partialLights.append(light)
+            }
             partialStretch.append(-1)
 
             let colour = scheme.dots[min(k, scheme.dots.count - 1)].cgColor
@@ -126,13 +147,36 @@ final class MazeLayers {
         // Rooms sit on top of the path, which runs through them.
         for room in maze.rooms {
             let centre = CGPoint(x: room.x, y: room.y).applying(place)
-            let rim = disc(centre, room.rOuter * scale, scheme.wall)
             let fill = disc(centre, room.r * scale, scheme.path)
-            rim.zPosition = 10
             fill.zPosition = 11
-            under.addSublayer(rim)
+            if style.ringRooms {
+                fill.fillColor = style.room(scheme).cgColor
+                fill.strokeColor = scheme.path.cgColor
+                fill.lineWidth = lineWidth
+            } else {
+                let rim = disc(centre, room.rOuter * scale, scheme.wall)
+                rim.zPosition = 10
+                under.addSublayer(rim)
+            }
             under.addSublayer(fill)
-            rooms.append((room, fill, 0))
+            var light: CAShapeLayer?
+            if let glowWidth, style.ringRooms {
+                light = stroke(fill.path!, .clear, glowWidth, cap: .butt)
+                light!.zPosition = 20
+                glow?.addSublayer(light!)
+            }
+            rooms.append((room, fill, light, 0))
+        }
+
+        // The path ends at a ring's centre; its light stops at the ring.
+        if let glow, style.ringRooms, !maze.rooms.isEmpty {
+            let outside = CGMutablePath()
+            outside.addRect(rect.insetBy(dx: -rect.width, dy: -rect.height))
+            for room in rooms { outside.addPath(room.fill.path!) }
+            let mask = CAShapeLayer()
+            mask.path = outside
+            mask.fillRule = .evenOdd
+            glow.mask = mask
         }
     }
 
@@ -145,14 +189,18 @@ final class MazeLayers {
             let passed = walkers.filter { $0 > 0 && $0 >= stretches[i].to }.count
             guard passed != stretches[i].passed else { continue }
             stretches[i].passed = passed
-            stretches[i].layer.strokeColor = (passed > 0 ? scheme.trail[min(passed, scheme.trail.count) - 1] : scheme.path).cgColor
+            let trail = passed > 0 ? scheme.trail[min(passed, scheme.trail.count) - 1] : nil
+            stretches[i].layer.strokeColor = (trail ?? scheme.path).cgColor
+            stretches[i].light?.strokeColor = (trail ?? .clear).cgColor
         }
 
         for (k, s) in walkers.enumerated() where k < partials.count {
             let partial = partials[k]
+            let light = k < partialLights.count ? partialLights[k] : nil
             let dot = dots[k]
             guard s > 0, s < length, let i = stretches.firstIndex(where: { s < $0.to }) else {
                 partial.isHidden = true
+                light?.isHidden = true
                 dot.isHidden = true
                 partialStretch[k] = -1
                 continue
@@ -161,12 +209,15 @@ final class MazeLayers {
             if partialStretch[k] != i {
                 partialStretch[k] = i
                 partial.path = stretch.layer.path
+                light?.path = stretch.layer.path
                 partial.lineCap = stretch.layer.lineCap
                 (stretch.over ? over : under).addSublayer(partial)
                 (stretch.over ? dotsOver : dotsUnder).addSublayer(dot)
             }
             partial.strokeEnd = CGFloat((s - stretch.from) / (stretch.to - stretch.from))
             partial.isHidden = false
+            light?.strokeEnd = partial.strokeEnd
+            light?.isHidden = false
             dot.position = prepared.point(at: s).applying(place)
             dot.isHidden = false
         }
@@ -176,7 +227,13 @@ final class MazeLayers {
             let reached = walkers.filter { $0 > 0 && $0 >= at }.count
             guard reached != rooms[i].reached else { continue }
             rooms[i].reached = reached
-            rooms[i].fill.fillColor = (reached > 0 ? scheme.trail[min(reached, scheme.trail.count) - 1] : scheme.path).cgColor
+            let trail = reached > 0 ? scheme.trail[min(reached, scheme.trail.count) - 1] : nil
+            if ringRooms {
+                rooms[i].fill.strokeColor = (trail ?? scheme.path).cgColor
+            } else {
+                rooms[i].fill.fillColor = (trail ?? scheme.path).cgColor
+            }
+            rooms[i].light?.strokeColor = (trail ?? .clear).cgColor
         }
     }
 
