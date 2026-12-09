@@ -13,7 +13,7 @@ on to the next maze in a shuffled playlist, forever.
 - `worker/` — Cloudflare Worker + Durable Object, the authoritative live channel
 - `web/` — Vite + React frontend that renders the walk
 - `mazes/` — source maze SVGs
-- `ios/` — iOS app (later)
+- `ios/` — the Unmazing iOS app (iPhone and iPad), see `ios/README.md`
 - `pr-media/` — screenshots referenced from pull requests
 
 ## Workflow
