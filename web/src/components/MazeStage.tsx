@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react'
 import type { ColorScheme } from '@unmazing-live/shared'
 import { MazePainter } from '../render/drawMaze'
 import type { PreparedMaze } from '../render/prepare'
+import type { MazeStyle } from '../render/styles'
 
 export interface Frame {
   maze: PreparedMaze
   scheme: ColorScheme
+  style: MazeStyle
   walkers: number[]
   opacity: number
 }
@@ -23,12 +25,12 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
 
   useEffect(() => {
     const stage = stageRef.current!
-    const [under, dotsUnder, over, dotsOver] = stage.querySelectorAll('canvas')
-    const layers = { under, dotsUnder, over, dotsOver }
+    const [under, dotsUnder, over, dotsOver, glow] = stage.querySelectorAll('canvas')
+    const layers = { under, dotsUnder, over, dotsOver, glow }
     let raf = 0
     let last = performance.now()
-    // One painter per maze and scheme, replaced when either changes.
-    let current: { maze: PreparedMaze; scheme: ColorScheme; painter: MazePainter } | null = null
+    // One painter per maze and look, replaced when either changes.
+    let current: { maze: PreparedMaze; scheme: ColorScheme; style: MazeStyle; painter: MazePainter } | null = null
 
     function loop(now: number) {
       // A backgrounded tab stops firing frames; don't replay the gap as one leap.
@@ -37,10 +39,11 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
 
       const next = frameRef.current(delta)
       if (next) {
-        if (current?.maze !== next.maze || current.scheme !== next.scheme) {
-          current = { maze: next.maze, scheme: next.scheme, painter: new MazePainter(next.maze, layers, next.scheme) }
+        if (current?.maze !== next.maze || current.scheme !== next.scheme || current.style !== next.style) {
+          const painter = new MazePainter(next.maze, layers, next.scheme, next.style)
+          current = { maze: next.maze, scheme: next.scheme, style: next.style, painter }
           // The room changes colour with the maze; CSS eases it across.
-          document.body.style.backgroundColor = next.scheme.background
+          document.body.style.backgroundColor = next.style.room(next.scheme)
         }
         current.painter.draw(next.walkers, {
           width: stage.clientWidth,
@@ -64,6 +67,7 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
       <canvas />
       <canvas />
       <canvas />
+      <canvas className="glow" />
     </div>
   )
 }

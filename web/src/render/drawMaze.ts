@@ -1,5 +1,6 @@
 import type { ColorScheme } from '@unmazing-live/shared';
 import { pointAt, traceRange, type PreparedMaze } from './prepare';
+import type { MazeStyle } from './styles';
 
 export interface Viewport {
   /** CSS pixels. */
@@ -11,18 +12,19 @@ export interface Viewport {
 /** Fraction of the shorter viewport side kept clear around the maze. */
 const MARGIN = 0.04;
 
-/** The four stacked canvases a maze is drawn on, bottom to top. */
+/** The stacked canvases a maze is drawn on, bottom to top. */
 export interface MazeLayers {
   under: HTMLCanvasElement;
   dotsUnder: HTMLCanvasElement;
   over: HTMLCanvasElement;
   dotsOver: HTMLCanvasElement;
+  glow: HTMLCanvasElement;
 }
 
 type Dot = { s: number; k: number };
 
 /**
- * Draws one maze in one colour scheme, frame after frame.
+ * Draws one maze in one style and colour scheme, frame after frame.
  *
  * Stroking a whole maze costs tens of milliseconds, and so does copying a
  * full-screen canvas — far too much to repeat at 60Hz, and almost nothing
@@ -34,6 +36,8 @@ type Dot = { s: number; k: number };
  *   dotsUnder  dots currently passing beneath a crossing, or on open path
  *   over       just the strands that pass over another part of the path
  *   dotsOver   dots currently on one of those strands
+ *   glow       the light the trails give off, in styles that glow: drawn
+ *              solid, then blurred and added on top by CSS
  *
  * That stacking is what makes the weave read correctly, including dots
  * visibly ducking under the tubes they pass beneath.
@@ -46,10 +50,13 @@ export class MazePainter {
   private readonly p: PreparedMaze;
   private readonly layers: MazeLayers;
   private readonly scheme: ColorScheme;
+  private readonly style: MazeStyle;
+  private readonly lineWidth: number;
   private readonly underCtx: CanvasRenderingContext2D;
   private readonly overCtx: CanvasRenderingContext2D;
   private readonly dotsUnderCtx: CanvasRenderingContext2D;
   private readonly dotsOverCtx: CanvasRenderingContext2D;
+  private readonly glowCtx: CanvasRenderingContext2D;
   /** How far each dot's trail has been painted onto the layers. */
   private painted: number[] = [];
   /** Device-pixel rects the dots occupied last frame, per dot layer. */
@@ -58,14 +65,18 @@ export class MazePainter {
   private offsetX = 0;
   private offsetY = 0;
 
-  constructor(prepared: PreparedMaze, layers: MazeLayers, scheme: ColorScheme) {
+  constructor(prepared: PreparedMaze, layers: MazeLayers, scheme: ColorScheme, style: MazeStyle) {
     this.p = prepared;
     this.scheme = scheme;
+    this.style = style;
+    this.lineWidth = style.lineWidth(prepared.maze);
     this.layers = layers;
     this.underCtx = layers.under.getContext('2d')!;
     this.overCtx = layers.over.getContext('2d')!;
     this.dotsUnderCtx = layers.dotsUnder.getContext('2d')!;
     this.dotsOverCtx = layers.dotsOver.getContext('2d')!;
+    this.glowCtx = layers.glow.getContext('2d')!;
+    layers.glow.style.display = style.glowWidth ? '' : 'none';
     // Whatever a previous maze left behind must not survive into this one.
     this.painted = [];
     layers.under.width = 0;
@@ -118,7 +129,7 @@ export class MazePainter {
 
   /** Repaints the layers as the unworked maze. */
   private rebuild(pixelWidth: number, pixelHeight: number, view: Viewport, walkerCount: number): void {
-    const { p } = this;
+    const { p, style } = this;
     const { maze } = p;
     for (const canvas of Object.values(this.layers)) {
       canvas.width = pixelWidth; // also clears
@@ -130,30 +141,33 @@ export class MazePainter {
     this.place(u, view);
     u.lineCap = 'round';
 
-    // Tiling and frame.
-    u.lineWidth = 1;
-    u.strokeStyle = this.scheme.cell;
-    if (maze.bounds) {
-      u.save();
-      u.beginPath();
-      u.rect(maze.bounds.x, maze.bounds.y, maze.bounds.width, maze.bounds.height);
-      u.clip();
-      u.stroke(p.cellsPath);
-      u.restore();
-      if (maze.bounds.drawn) {
-        u.strokeStyle = this.scheme.wall;
-        u.lineWidth = maze.bounds.strokeWidth;
-        u.strokeRect(maze.bounds.x, maze.bounds.y, maze.bounds.width, maze.bounds.height);
+    if (style.tiling) {
+      u.lineWidth = 1;
+      u.strokeStyle = this.scheme.cell;
+      if (maze.bounds) {
+        u.save();
+        u.beginPath();
+        u.rect(maze.bounds.x, maze.bounds.y, maze.bounds.width, maze.bounds.height);
+        u.clip();
+        u.stroke(p.cellsPath);
+        u.restore();
+        if (maze.bounds.drawn) {
+          u.strokeStyle = this.scheme.wall;
+          u.lineWidth = maze.bounds.strokeWidth;
+          u.strokeRect(maze.bounds.x, maze.bounds.y, maze.bounds.width, maze.bounds.height);
+        }
+      } else {
+        u.stroke(p.cellsPath);
       }
-    } else {
-      u.stroke(p.cellsPath);
     }
 
-    u.strokeStyle = this.scheme.wall;
-    u.lineWidth = maze.wallWidth;
-    u.stroke(p.fullPath);
+    if (style.walled) {
+      u.strokeStyle = this.scheme.wall;
+      u.lineWidth = maze.wallWidth;
+      u.stroke(p.fullPath);
+    }
     u.strokeStyle = this.scheme.path;
-    u.lineWidth = maze.tubeWidth;
+    u.lineWidth = this.lineWidth;
     u.stroke(p.fullPath);
 
     const o = this.overCtx;
@@ -162,12 +176,20 @@ export class MazePainter {
     for (const [a, b] of this.overPieces()) {
       o.beginPath();
       traceRange(o, p, a, b);
-      o.strokeStyle = this.scheme.wall;
-      o.lineWidth = maze.wallWidth;
+      o.strokeStyle = style.backing(this.scheme);
+      o.lineWidth = style.backingWidth(maze);
       o.stroke();
       o.strokeStyle = this.scheme.path;
-      o.lineWidth = maze.tubeWidth;
+      o.lineWidth = this.lineWidth;
       o.stroke();
+    }
+
+    if (style.glowWidth) {
+      const g = this.glowCtx;
+      this.place(g, view);
+      g.lineCap = 'round';
+      g.lineWidth = style.glowWidth(maze);
+      this.layers.glow.style.filter = `blur(${(style.glowWidth(maze) * this.scale * 0.7).toFixed(2)}px)`;
     }
 
     this.place(this.dotsUnderCtx, view);
@@ -192,13 +214,21 @@ export class MazePainter {
       const from = Math.max(0, this.painted[k] - overlap);
 
       u.lineCap = 'round';
-      u.lineWidth = maze.tubeWidth;
+      u.lineWidth = this.lineWidth;
       u.strokeStyle = this.scheme.trail[k];
       u.beginPath();
       traceRange(u, p, from, to);
       u.stroke();
 
-      o.lineWidth = maze.tubeWidth;
+      if (this.style.glowWidth) {
+        const g = this.glowCtx;
+        g.strokeStyle = this.scheme.trail[k];
+        g.beginPath();
+        traceRange(g, p, from, to);
+        g.stroke();
+      }
+
+      o.lineWidth = this.lineWidth;
       o.strokeStyle = this.scheme.trail[k];
       pieces ??= this.overPieces();
       for (const [a, b] of pieces) {
@@ -220,14 +250,41 @@ export class MazePainter {
    * through them. */
   private drawRooms(walkers: number[]): void {
     const ctx = this.underCtx;
+    const ring = this.style.rooms === 'ring';
     for (const room of this.p.maze.rooms) {
       let reached = 0;
       if (room.s !== null) for (const s of walkers) if (s > 0 && s >= room.s) reached++;
+      const colour = reached ? this.scheme.trail[reached - 1] : this.scheme.path;
+      if (ring) {
+        ctx.fillStyle = this.style.room(this.scheme);
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = this.lineWidth;
+        ctx.beginPath();
+        ctx.arc(room.x, room.y, room.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (this.style.glowWidth) {
+          // The path ends at the room's centre; its light stops at the ring.
+          const g = this.glowCtx;
+          g.save();
+          g.globalCompositeOperation = 'destination-out';
+          g.beginPath();
+          g.arc(room.x, room.y, room.r, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+          if (!reached) continue;
+          g.strokeStyle = colour;
+          g.beginPath();
+          g.arc(room.x, room.y, room.r, 0, Math.PI * 2);
+          g.stroke();
+        }
+        continue;
+      }
       ctx.fillStyle = this.scheme.wall;
       ctx.beginPath();
       ctx.arc(room.x, room.y, room.rOuter, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = reached ? this.scheme.trail[reached - 1] : this.scheme.path;
+      ctx.fillStyle = colour;
       ctx.beginPath();
       ctx.arc(room.x, room.y, room.r, 0, Math.PI * 2);
       ctx.fill();
@@ -246,7 +303,7 @@ export class MazePainter {
 
     const { tubeWidth } = this.p.maze;
     const pixelsPerUnit = this.scale * view.dpr;
-    const radius = tubeWidth * 0.62;
+    const radius = this.style.dotRadius(this.p.maze);
     const blur = tubeWidth * 1.6 * pixelsPerUnit;
     // Generous: a blurred shadow reaches well past its nominal radius.
     const reach = Math.ceil(radius * pixelsPerUnit + blur * 2 + 2);

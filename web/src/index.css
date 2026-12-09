@@ -26,6 +26,12 @@ body {
   height: 100%;
 }
 
+/* Solid strokes, blurred and added onto the picture as light. */
+.stage canvas.glow {
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
 .debug-bar {
   position: fixed;
   left: 12px;
