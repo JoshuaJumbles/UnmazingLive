@@ -1,26 +1,31 @@
 import { useState } from 'react'
-import { SCHEMES } from '@unmazing-live/shared'
-import { chooseScheme, look } from '../lib/look'
+import { SCHEMES, STYLES } from '@unmazing-live/shared'
+import { choose, look } from '../lib/look'
 
-/** Debug control for this viewer's look. `autoSchemeId` is what plays when
- * nothing is picked. */
-export function LookPicker({ autoSchemeId }: { autoSchemeId: string }) {
-  const [schemeId, setSchemeId] = useState(look.schemeId)
+/** Debug controls for this viewer's look. The `auto` ids are what plays
+ * when nothing is picked. */
+export function LookPicker({ auto }: { auto: { style: string; scheme: string } }) {
+  const [picked, setPicked] = useState({ ...look })
   return (
-    <select
-      title="Colour scheme"
-      value={schemeId ?? ''}
-      onChange={(e) => {
-        chooseScheme(e.target.value || null)
-        setSchemeId(look.schemeId)
-      }}
-    >
-      <option value="">Auto ({autoSchemeId})</option>
-      {SCHEMES.map((scheme) => (
-        <option key={scheme.id} value={scheme.id}>
-          {scheme.title}
-        </option>
+    <>
+      {(['style', 'scheme'] as const).map((part) => (
+        <select
+          key={part}
+          title={part === 'style' ? 'Style' : 'Colour scheme'}
+          value={picked[part] ?? ''}
+          onChange={(e) => {
+            choose(part, e.target.value || null)
+            setPicked({ ...look })
+          }}
+        >
+          <option value="">Auto ({auto[part]})</option>
+          {(part === 'style' ? STYLES : SCHEMES).map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.title}
+            </option>
+          ))}
+        </select>
       ))}
-    </select>
+    </>
   )
 }

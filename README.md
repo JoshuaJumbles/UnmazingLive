@@ -46,8 +46,10 @@ Run both dev servers, then open `http://localhost:5183/`. The page shows
 whatever the channel is showing, in step with every other viewer.
 
 - `?channel=debug` — a different channel (default `main`); see Channels below
-- `?debug` — a readout of the channel's state, a colour scheme picker, plus
-  Skip/Stop on test channels
+- `?debug` — a readout of the channel's state, style and colour scheme
+  pickers, plus Skip/Stop on test channels
+- `?style=neon` — this viewer's own style (`tube`, `neon`); styles are drawn
+  from `web/src/render/styles.ts`
 - `?scheme=sunrise` — this viewer's own colour scheme (`classic`, `sunrise`,
   `tide`); schemes live in `shared/src/scheme.ts`
 - `?local` — no server: plays a shuffled playlist from this tab's own clock.
