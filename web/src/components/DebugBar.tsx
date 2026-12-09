@@ -1,4 +1,5 @@
-import { MAZES, type WalkPhase } from '@unmazing-live/shared'
+import { DEFAULT_SCHEME_ID, MAZES, type WalkPhase } from '@unmazing-live/shared'
+import { LookPicker } from './LookPicker'
 
 export interface DebugState {
   mazeId: string
@@ -35,6 +36,7 @@ export function DebugBar({ state, onPin, onTogglePlay, onSeek, onRate }: Props) 
           </option>
         ))}
       </select>
+      <LookPicker autoSchemeId={DEFAULT_SCHEME_ID} />
       <button type="button" onClick={onTogglePlay}>
         {state.playing ? 'Pause' : 'Play'}
       </button>

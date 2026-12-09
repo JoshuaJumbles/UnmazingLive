@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MAZES } from '@unmazing-live/shared'
+import { DEFAULT_SCHEME_ID, MAZES, schemeFor } from '@unmazing-live/shared'
 import { DebugBar, type DebugState } from './components/DebugBar'
 import { MazeStage, type Frame } from './components/MazeStage'
 import { loadMaze } from './lib/loadMaze'
+import { look } from './lib/look'
 import { LocalPlayer } from './lib/localPlayer'
 import type { PreparedMaze } from './render/prepare'
 import { phaseDurationMs, sceneAt } from './render/scene'
@@ -75,7 +76,8 @@ export default function LocalApp() {
       // Between mazes the next one may still be loading; draw nothing until it is.
       if (!maze || maze.maze.id !== player.maze.id) return null
       const { phase, elapsedMs } = player.position
-      return { maze, ...sceneAt(maze.maze, phase, elapsedMs, phaseDurationMs(maze.maze, phase)) }
+      const scheme = schemeFor(look.schemeId ?? DEFAULT_SCHEME_ID)
+      return { maze, scheme, ...sceneAt(maze.maze, phase, elapsedMs, phaseDurationMs(maze.maze, phase)) }
     },
     [player],
   )
