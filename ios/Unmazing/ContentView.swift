@@ -4,12 +4,19 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var client = ChannelClient(channelId: Endpoints.channelId)
     @State private var mazes = MazeStore()
+    @StateObject private var glow = GlowLink()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
-            MazeStage(client: client, mazes: mazes)
+            MazeStage(client: client, mazes: mazes, glow: glow)
                 .ignoresSafeArea()
+            // The trails' light: drawn solid by the stage, softened and added here.
+            GlowHost(link: glow)
+                .blur(radius: glow.blur)
+                .blendMode(.screen)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
             // Until the channel answers there is nothing to draw.
             if client.payload == nil {
                 Text("UNMAZING")

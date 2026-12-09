@@ -41,14 +41,18 @@ final class MazeStyle {
     /// passing under it.
     let backingWidth: (Maze) -> Double
     let backing: (ColorScheme) -> UIColor
+    /// Width of the soft light a trail gives off, or nil for none.
+    let glowWidth: ((Maze) -> Double)?
     /// Whether the tiling and frame behind the maze are drawn.
     let tiling: Bool
+    /// Rooms as solid discs, or as rings.
+    let ringRooms: Bool
     let dotRadius: (Maze) -> Double
 
     private init(
         id: String, room: @escaping (ColorScheme) -> UIColor, lineWidth: @escaping (Maze) -> Double, walled: Bool,
-        backingWidth: @escaping (Maze) -> Double, backing: @escaping (ColorScheme) -> UIColor, tiling: Bool,
-        dotRadius: @escaping (Maze) -> Double
+        backingWidth: @escaping (Maze) -> Double, backing: @escaping (ColorScheme) -> UIColor,
+        glowWidth: ((Maze) -> Double)?, tiling: Bool, ringRooms: Bool, dotRadius: @escaping (Maze) -> Double
     ) {
         self.id = id
         self.room = room
@@ -56,17 +60,27 @@ final class MazeStyle {
         self.walled = walled
         self.backingWidth = backingWidth
         self.backing = backing
+        self.glowWidth = glowWidth
         self.tiling = tiling
+        self.ringRooms = ringRooms
         self.dotRadius = dotRadius
     }
 
     /// Fat tubes with black walls, weaving over and under each other.
     static let tube = MazeStyle(
         id: "tube", room: { $0.background }, lineWidth: { $0.tubeWidth }, walled: true,
-        backingWidth: { $0.wallWidth }, backing: { $0.wall }, tiling: true, dotRadius: { $0.tubeWidth * 0.62 }
+        backingWidth: { $0.wallWidth }, backing: { $0.wall }, glowWidth: nil, tiling: true, ringRooms: false,
+        dotRadius: { $0.tubeWidth * 0.62 }
     )
 
-    private static let all = [tube]
+    /// Thin lines in a dark room; walked stretches light up and glow.
+    static let neon = MazeStyle(
+        id: "neon", room: { $0.wall }, lineWidth: { $0.tubeWidth * 0.3 }, walled: false,
+        backingWidth: { $0.tubeWidth * 0.95 }, backing: { $0.wall }, glowWidth: { $0.tubeWidth * 0.9 }, tiling: false,
+        ringRooms: true, dotRadius: { $0.tubeWidth * 0.42 }
+    )
+
+    private static let all = [tube, neon]
 
     /// The style with this id, or the default; see ColorScheme.named.
     static func named(_ id: String?) -> MazeStyle {
