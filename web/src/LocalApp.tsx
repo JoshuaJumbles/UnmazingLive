@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, schemeFor, type MazeSummary } from '@unmazing-live/shared'
+import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, type ColorScheme, type MazeSummary } from '@unmazing-live/shared'
 import { DebugBar, type DebugState } from './components/DebugBar'
 import { MazeStage, type Frame } from './components/MazeStage'
 import { loadCatalog, loadMaze } from './lib/loadMaze'
 import { look } from './lib/look'
 import { LocalPlayer } from './lib/localPlayer'
+import { schemeById } from './lib/schemes'
 import type { PreparedMaze } from './render/prepare'
 import { phaseDurationMs, sceneAt } from './render/scene'
 import { styleFor } from './render/styles'
@@ -59,14 +60,24 @@ interface LocalStageProps {
   pin?: MazeSummary
   /** Show the transport bar even without ?debug. */
   bar?: boolean
+  /** Draw in exactly this scheme, whatever is picked: for trying out one
+   * that is not saved yet. */
+  scheme?: ColorScheme
+  /** How many times faster than life to start playing. */
+  rate?: number
 }
 
 /** A stage that plays `mazes` from this tab's own clock. */
-export function LocalStage({ mazes, load = loadMaze, pin, bar = DEBUG }: LocalStageProps) {
+export function LocalStage({ mazes, load = loadMaze, pin, bar = DEBUG, scheme: fixedScheme, rate }: LocalStageProps) {
   const pinnedAtStart = pin ?? mazes.find((maze) => maze.id === params.get('maze')) ?? null
   const playerRef = useRef<LocalPlayer>(null)
-  playerRef.current ??= createPlayer(mazes, pinnedAtStart)
+  if (!playerRef.current) {
+    playerRef.current = createPlayer(mazes, pinnedAtStart)
+    if (rate) playerRef.current.rate = rate
+  }
   const player = playerRef.current
+  const fixedSchemeRef = useRef(fixedScheme)
+  fixedSchemeRef.current = fixedScheme
 
   const loaded = useRef<PreparedMaze | null>(null)
   const pinnedRef = useRef(pinnedAtStart !== null)
@@ -105,7 +116,7 @@ export function LocalStage({ mazes, load = loadMaze, pin, bar = DEBUG }: LocalSt
       // Between mazes the next one may still be loading; draw nothing until it is.
       if (!maze || maze.maze.id !== player.maze.id) return null
       const { phase, elapsedMs } = player.position
-      const scheme = schemeFor(look.scheme ?? DEFAULT_SCHEME_ID)
+      const scheme = fixedSchemeRef.current ?? schemeById(look.scheme ?? DEFAULT_SCHEME_ID)
       const style = styleFor(look.style ?? DEFAULT_STYLE_ID)
       return { maze, scheme, style, ...sceneAt(maze.maze, phase, elapsedMs, phaseDurationMs(maze.maze, phase)) }
     },

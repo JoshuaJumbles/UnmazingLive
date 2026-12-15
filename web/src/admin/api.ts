@@ -1,8 +1,14 @@
-import type { ChannelPayload, Maze, MazeSummary } from '@unmazing-live/shared'
+import type { ChannelPayload, ColorScheme, Maze, MazeSummary } from '@unmazing-live/shared'
 import { API_ORIGIN } from '../lib/config'
 
 /** A maze as the admin API lists it: see worker/src/admin.ts. */
 export interface AdminMaze extends MazeSummary {
+  status: 'draft' | 'published'
+  createdAt: number
+}
+
+/** A colour scheme as the admin API lists it: see worker/src/schemes.ts. */
+export interface AdminScheme extends ColorScheme {
   status: 'draft' | 'published'
   createdAt: number
 }
@@ -54,6 +60,20 @@ export const api = {
     return ((await res.json()) as { maze: AdminMaze }).maze
   },
   remove: (id: string) => call(`/admin/mazes/${id}`, { method: 'DELETE' }).then(() => undefined),
+  schemes: async () => ((await (await call('/admin/schemes')).json()) as { schemes: AdminScheme[] }).schemes,
+  saveScheme: async (scheme: ColorScheme) => {
+    const res = await call(`/admin/schemes/${scheme.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(scheme),
+    })
+    return ((await res.json()) as { scheme: AdminScheme }).scheme
+  },
+  setSchemePublished: async (id: string, published: boolean) => {
+    const res = await call(`/admin/schemes/${id}/${published ? 'publish' : 'unpublish'}`, { method: 'POST' })
+    return ((await res.json()) as { scheme: AdminScheme }).scheme
+  },
+  removeScheme: (id: string) => call(`/admin/schemes/${id}`, { method: 'DELETE' }).then(() => undefined),
   /** start / stop / skip on a channel; the token lets it act on `main` too. */
   channel: async (id: string, action: 'start' | 'stop' | 'skip') =>
     (await (await call(`/channels/${id}/${action}`, { method: 'POST' })).json()) as ChannelPayload,

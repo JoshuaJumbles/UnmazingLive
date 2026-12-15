@@ -59,9 +59,25 @@ POST   /admin/mazes/:id/unpublish   back to a draft
 DELETE /admin/mazes/:id             gone for good
 ```
 
+Colour schemes are stored the same way (`GET /schemes` lists the published
+ones, colours and all). Channels rotate through whatever is published, and
+clients fetch the list, falling back to the schemes built into
+`shared/src/scheme.ts`. A scheme must keep the brightness rule (each trail
+stage brighter than the last, the finished trail clearly brighter than the
+unwalked path) before it can be published.
+
+```
+GET    /admin/schemes               every scheme, drafts included
+PUT    /admin/schemes/:id           create or change one (JSON body)
+POST   /admin/schemes/:id/publish   into the rotation
+POST   /admin/schemes/:id/unpublish out of it
+DELETE /admin/schemes/:id           gone for good
+```
+
 The admin tool at `admin.unmazing.live` (locally `http://localhost:5183/?admin`)
 does all of this from a phone: add mazes from the file picker, preview a
-draft in any style and scheme, publish, and watch or skip the channels. It
+draft in any style and scheme, publish, make and edit colour schemes with
+a live preview, and watch or skip the channels. It
 is part of the web build (`web/src/admin`), loaded only on that hostname,
 and asks once per device for the admin token.
 
