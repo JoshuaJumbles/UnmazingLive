@@ -6,3 +6,6 @@ dist/
 .env.local
 .DS_Store
 *.log
+
+# Signed shortcuts carry the signer's identity; build with tools/make-shortcut.mjs
+shortcut/
