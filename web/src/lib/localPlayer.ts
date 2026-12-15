@@ -1,4 +1,4 @@
-import { MAZES, type MazeSummary, type WalkPhase } from '@unmazing-live/shared';
+import type { MazeSummary, WalkPhase } from '@unmazing-live/shared';
 import { phaseDurationMs } from '../render/scene';
 
 const SEQUENCE: WalkPhase[] = ['intro', 'walking', 'linger', 'outro'];
@@ -23,13 +23,15 @@ export class LocalPlayer {
   /** Milliseconds into the current maze's whole sequence. */
   timeMs = 0;
   private playlist: MazeSummary[];
+  private readonly mazes: MazeSummary[];
   private index = 0;
   private pinned: MazeSummary | null;
 
   /** `pinned`, if given, is replayed forever instead of the shuffled playlist. */
-  constructor(pinned: MazeSummary | null = null) {
+  constructor(mazes: MazeSummary[], pinned: MazeSummary | null = null) {
+    this.mazes = mazes;
     this.pinned = pinned;
-    this.playlist = pinned ? [pinned] : shuffled(MAZES);
+    this.playlist = pinned ? [pinned] : shuffled(mazes);
   }
 
   get maze(): MazeSummary {
@@ -53,7 +55,7 @@ export class LocalPlayer {
 
   pin(maze: MazeSummary | null): void {
     this.pinned = maze;
-    this.playlist = maze ? [maze] : shuffled(MAZES);
+    this.playlist = maze ? [maze] : shuffled(this.mazes);
     this.index = 0;
     this.timeMs = 0;
   }
@@ -67,7 +69,7 @@ export class LocalPlayer {
     this.index++;
     if (this.index >= this.playlist.length) {
       // End of the playlist: reshuffle and start over, forever.
-      if (!this.pinned) this.playlist = shuffled(MAZES);
+      if (!this.pinned) this.playlist = shuffled(this.mazes);
       this.index = 0;
     }
     return true;

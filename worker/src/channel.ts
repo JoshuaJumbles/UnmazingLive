@@ -1,4 +1,4 @@
-import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, MAZES, walkDurationMs, type ChannelSnapshot, type WalkPhase } from '@unmazing-live/shared';
+import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, walkDurationMs, type ChannelSnapshot, type WalkPhase } from '@unmazing-live/shared';
 import type { ChannelPreset } from './presets';
 
 /**
@@ -22,12 +22,10 @@ export interface ChannelState {
 /** Returns an integer in [0, n). */
 export type RandomBelow = (n: number) => number;
 
-const MAZES_BY_ID = new Map(MAZES.map((maze) => [maze.id, maze]));
-
 /** One pass through the preset's mazes, in the order they will play.
  * `avoidFirst` keeps a reshuffle from opening with the maze just shown. */
 export function buildPass(preset: ChannelPreset, random: RandomBelow, avoidFirst: string | null = null): string[] {
-  return orderPass(preset.mazeIds, preset.shuffle, random, avoidFirst);
+  return orderPass(preset.mazes.map((maze) => maze.id), preset.shuffle, random, avoidFirst);
 }
 
 function orderPass(ids: string[], shuffle: boolean, random: RandomBelow, avoidFirst: string | null): string[] {
@@ -75,11 +73,13 @@ function nextLook(
 
 /** Puts the next maze on screen, or returns to standby if there is none. */
 function beginNextMaze(state: ChannelState, preset: ChannelPreset, now: number, random: RandomBelow): ChannelState {
-  // A deploy can remove a maze that an older deploy already queued.
-  let queue = state.queue.filter((id) => MAZES_BY_ID.has(id));
+  // A maze can be unpublished after it was queued.
+  let queue = state.queue.filter((id) => preset.mazes.some((maze) => maze.id === id));
   if (queue.length === 0) {
     if (!preset.autoStart) return standby(state, now);
     queue = buildPass(preset, random, state.snapshot.mazeId);
+    // Nothing is published: wait, rather than spin on an empty playlist.
+    if (queue.length === 0) return standby(state, now);
   }
 
   const [mazeId, ...rest] = queue;
@@ -144,8 +144,8 @@ export function advance(state: ChannelState, preset: ChannelPreset, now: number,
     case 'standby':
       return state;
     case 'intro': {
-      const maze = snapshot.mazeId ? MAZES_BY_ID.get(snapshot.mazeId) : undefined;
-      // The maze vanished in a deploy mid-intro: skip it.
+      const maze = preset.mazes.find((entry) => entry.id === snapshot.mazeId);
+      // The maze was unpublished mid-intro: skip it.
       if (!maze) return beginNextMaze(state, preset, now, random);
       return { ...state, snapshot: { ...snapshot, ...window('walking', now, walkDurationMs(maze, preset.walk)) } };
     }

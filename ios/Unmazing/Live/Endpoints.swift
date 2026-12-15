@@ -2,7 +2,6 @@ import Foundation
 
 enum Endpoints {
     static let api = URL(string: "https://api.unmazing.live")!
-    static let site = URL(string: "https://unmazing.live")!
 
     /// The channel to watch. `-channel debug` as a launch argument (set in
     /// the Xcode scheme) points a development run at a test channel.
@@ -21,6 +20,6 @@ enum Endpoints {
     }
 
     static func maze(_ id: String) -> URL {
-        site.appendingPathComponent("mazes").appendingPathComponent("\(id).json")
+        api.appendingPathComponent("mazes").appendingPathComponent("\(id).json")
     }
 }

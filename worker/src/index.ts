@@ -1,3 +1,4 @@
+import { loadCatalog, loadRecord } from './catalog';
 import { ChannelDurableObject, type Env } from './channelDurableObject';
 import { channelDirectory, presetFor } from './presets';
 
@@ -23,17 +24,36 @@ export default {
       });
     }
 
-    // The channel directory: a property of the deployed code, not of any
-    // one channel's state, so no Durable Object is woken to serve it.
+    // The channel directory: a property of the code and the published
+    // mazes, not of any one channel's state, so no Durable Object is woken
+    // to serve it.
     if (url.pathname === '/channels' && request.method === 'GET') {
-      return Response.json({ channels: channelDirectory() }, { headers: CORS });
+      return Response.json({ channels: channelDirectory(await loadCatalog(env.DB)) }, { headers: CORS });
+    }
+
+    // The published mazes: the list, then one full record at a time.
+    if (url.pathname === '/mazes' && request.method === 'GET') {
+      return Response.json({ mazes: await loadCatalog(env.DB) }, { headers: CORS });
+    }
+    const mazeId = url.pathname.match(/^\/mazes\/([^/]+?)(\.json)?$/)?.[1];
+    if (mazeId && request.method === 'GET') {
+      const record = await loadRecord(env.DB, mazeId);
+      if (!record) return new Response('not found', { status: 404, headers: CORS });
+      return new Response(record, {
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+          // A record can be replaced, but rarely: let browsers keep it a while.
+          'Cache-Control': 'public, max-age=300',
+        },
+      });
     }
 
     // Each channel is its own Durable Object, addressed by name. Only ids
     // with a preset are routed: reaching an object creates it, and a
     // made-up id must not be able to mint a channel.
     const channelId = url.pathname.match(/^\/channels\/([^/]+)(\/.*)?$/)?.[1];
-    if (!channelId || !presetFor(channelId)) {
+    if (!channelId || !presetFor(channelId, await loadCatalog(env.DB))) {
       return new Response('not found', { status: 404, headers: CORS });
     }
     return env.CHANNEL.get(env.CHANNEL.idFromName(channelId)).fetch(request);

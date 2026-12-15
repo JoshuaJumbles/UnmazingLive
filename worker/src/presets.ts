@@ -3,23 +3,24 @@ import {
   DEFAULT_SCHEME_ID,
   DEFAULT_STYLE_ID,
   DEFAULT_WALK,
-  MAZES,
   SCHEMES,
   STYLES,
   type ChannelListing,
+  type MazeSummary,
   type RestDurations,
   type WalkConfig,
 } from '@unmazing-live/shared';
 
 /**
  * Everything that varies per channel. A channel's preset is decided by its
- * id alone and re-derived on every read, so nothing has to persist the
- * choice — changing a preset here changes the channel at its next phase.
+ * id and the mazes currently published, and re-derived on every read, so
+ * nothing has to persist the choice — changing a preset here, or
+ * publishing a maze, changes the channel at its next phase.
  */
 export interface ChannelPreset {
   description: string;
-  /** The mazes this channel plays. */
-  mazeIds: string[];
+  /** The mazes this channel plays, in playlist order. */
+  mazes: MazeSummary[];
   /** The styles and colour schemes this channel rotates through, one of
    * each per walk. Each is its own playlist beside the mazes, so the three
    * drift against each other and combinations keep changing. */
@@ -37,39 +38,35 @@ export interface ChannelPreset {
   autoStart: boolean;
 }
 
-const ALL_MAZE_IDS = MAZES.map((maze) => maze.id);
 const ALL_STYLE_IDS = STYLES.map((style) => style.id);
 const ALL_SCHEME_IDS = SCHEMES.map((scheme) => scheme.id);
 
 /** The real thing: what unmazing.live shows. Always on. */
-const MAIN_PRESET: ChannelPreset = {
+const main = (mazes: MazeSummary[]): ChannelPreset => ({
   description: 'The live channel: every maze, style and colour scheme, shuffled, forever.',
-  mazeIds: ALL_MAZE_IDS,
+  mazes,
   styleIds: ALL_STYLE_IDS,
   schemeIds: ALL_SCHEME_IDS,
   shuffle: true,
   walk: DEFAULT_WALK,
   restDurationsMs: DEFAULT_REST_DURATIONS_MS,
   autoStart: true,
-};
+});
 
 /** Every maze in a fixed order at roughly 12× pace — a whole pass in a
  * couple of minutes, for watching phase changes and maze hand-offs. */
-const DEBUG_PRESET: ChannelPreset = {
+const debug = (mazes: MazeSummary[]): ChannelPreset => ({
   description: 'Every maze in order, about 12× faster. Starts on request, plays one pass.',
-  mazeIds: ALL_MAZE_IDS,
+  mazes,
   styleIds: ALL_STYLE_IDS,
   schemeIds: ALL_SCHEME_IDS,
   shuffle: false,
   walk: { dotCount: 3, dotDelayMs: 700, speedTubesPerSec: 168 },
   restDurationsMs: { intro: 1_000, linger: 1_500, outro: 1_000 },
   autoStart: false,
-};
+});
 
-const PRESETS_BY_CHANNEL: Record<string, ChannelPreset> = {
-  main: MAIN_PRESET,
-  debug: DEBUG_PRESET,
-};
+const PRESETS_BY_CHANNEL: Record<string, (mazes: MazeSummary[]) => ChannelPreset> = { main, debug };
 
 const SOLO_PREFIX = 'solo-';
 
@@ -84,15 +81,16 @@ const SOLO_PREFIX = 'solo-';
  * just addressing a name, so a fallback preset would let any typo in a URL
  * create a new channel that runs forever.
  */
-export function presetFor(channelId: string): ChannelPreset | null {
+export function presetFor(channelId: string, catalog: MazeSummary[]): ChannelPreset | null {
   const named = PRESETS_BY_CHANNEL[channelId];
-  if (named) return named;
+  if (named) return named(catalog);
   if (channelId.startsWith(SOLO_PREFIX)) {
     const mazeId = channelId.slice(SOLO_PREFIX.length);
-    if (!ALL_MAZE_IDS.includes(mazeId)) return null;
+    const maze = catalog.find((entry) => entry.id === mazeId);
+    if (!maze) return null;
     return {
       description: `Just ${mazeId}, once, at the live pace.`,
-      mazeIds: [mazeId],
+      mazes: [maze],
       styleIds: [DEFAULT_STYLE_ID],
       schemeIds: [DEFAULT_SCHEME_ID],
       shuffle: false,
@@ -110,15 +108,15 @@ export function presetFor(channelId: string): ChannelPreset | null {
  * would mean waking every channel's Durable Object to serve a list that is
  * almost always read to pick one name out of.
  */
-export function channelDirectory(): ChannelListing[] {
+export function channelDirectory(catalog: MazeSummary[]): ChannelListing[] {
   const listing = (id: string, preset: ChannelPreset): ChannelListing => ({
     id,
     description: preset.description,
-    mazeCount: preset.mazeIds.length,
+    mazeCount: preset.mazes.length,
     autoStart: preset.autoStart,
   });
   return [
-    ...Object.entries(PRESETS_BY_CHANNEL).map(([id, preset]) => listing(id, preset)),
-    ...ALL_MAZE_IDS.map((mazeId) => listing(`${SOLO_PREFIX}${mazeId}`, presetFor(`${SOLO_PREFIX}${mazeId}`)!)),
+    ...Object.entries(PRESETS_BY_CHANNEL).map(([id, preset]) => listing(id, preset(catalog))),
+    ...catalog.map((maze) => listing(`${SOLO_PREFIX}${maze.id}`, presetFor(`${SOLO_PREFIX}${maze.id}`, catalog)!)),
   ];
 }

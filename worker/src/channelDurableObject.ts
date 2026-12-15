@@ -1,9 +1,12 @@
 import type { ChannelPayload, ChannelSnapshot } from '@unmazing-live/shared';
+import { loadCatalog } from './catalog';
 import { advance, createChannel, start, stop, type ChannelState } from './channel';
 import { presetFor, type ChannelPreset } from './presets';
 
 export interface Env {
   CHANNEL: DurableObjectNamespace;
+  /** The mazes: see catalog.ts and migrations/. */
+  DB: D1Database;
   /** Gates the destructive routes. Unset means they are disabled outright. */
   ADMIN_TOKEN?: string;
 }
@@ -52,7 +55,7 @@ export class ChannelDurableObject implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const [, channelId, route = ''] = url.pathname.match(/^\/channels\/([^/]+)(\/[^/]*)?$/) ?? [];
-    const preset = channelId ? presetFor(channelId) : null;
+    const preset = channelId ? presetFor(channelId, await loadCatalog(this.env.DB)) : null;
     if (!channelId || !preset) return new Response('no such channel', { status: 404 });
 
     const current = await this.load(channelId, preset);
@@ -96,8 +99,9 @@ export class ChannelDurableObject implements DurableObject {
   async alarm(): Promise<void> {
     const stored = await this.state.storage.get<ChannelState>(STATE_KEY);
     if (!stored) return;
-    const preset = presetFor(stored.snapshot.channelId);
-    // The channel's preset was removed in a deploy: let it go quiet.
+    const preset = presetFor(stored.snapshot.channelId, await loadCatalog(this.env.DB));
+    // The channel's preset is gone (a solo channel whose maze was
+    // unpublished, say): let it go quiet.
     if (!preset) return;
     await this.commit(advance(stored, preset, Date.now(), randomBelow));
   }
@@ -122,8 +126,13 @@ export class ChannelDurableObject implements DurableObject {
   /** The stored channel, bootstrapping it on first contact. */
   private async load(channelId: string, preset: ChannelPreset): Promise<ChannelState> {
     const stored = await this.state.storage.get<ChannelState>(STATE_KEY);
-    if (stored) return stored;
-    return this.commit(createChannel(channelId, preset, Date.now(), randomBelow));
+    if (!stored) return this.commit(createChannel(channelId, preset, Date.now(), randomBelow));
+    // An always-on channel that ran out of mazes picks up again as soon as
+    // one is published and somebody looks.
+    if (preset.autoStart && stored.snapshot.phase === 'standby' && preset.mazes.length > 0) {
+      return this.commit(start(stored, preset, Date.now(), randomBelow));
+    }
+    return stored;
   }
 
   /** Persists a new state, schedules its end, and tells everyone. */

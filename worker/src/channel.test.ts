@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_WALK, MAZES, walkDurationMs } from '@unmazing-live/shared';
+import { DEFAULT_WALK, walkDurationMs, type MazeSummary } from '@unmazing-live/shared';
 import { advance, buildPass, createChannel, start, stop, type ChannelState } from './channel';
-import { channelDirectory, presetFor, type ChannelPreset } from './presets';
+import { channelDirectory, presetFor as presetWith, type ChannelPreset } from './presets';
+
+/** A stand-in for the published mazes: only their summaries matter here. */
+const MAZES: MazeSummary[] = Array.from({ length: 10 }, (_, i) => ({
+  id: `maze-${i + 1}`,
+  title: `Maze ${i + 1}`,
+  width: 1000,
+  height: 1400,
+  tubeWidth: 10,
+  length: 5_000 + i * 700,
+  closed: i % 2 === 0,
+}));
+const presetFor = (channelId: string) => presetWith(channelId, MAZES);
 
 const main = presetFor('main')!;
 const debug = presetFor('debug')!;
@@ -32,14 +44,14 @@ describe('presets', () => {
   it('knows main, debug and one solo channel per maze, and nothing else', () => {
     expect(presetFor('main')?.autoStart).toBe(true);
     expect(presetFor('debug')?.autoStart).toBe(false);
-    expect(presetFor(`solo-${ids[0]}`)?.mazeIds).toEqual([ids[0]]);
+    expect(presetFor(`solo-${ids[0]}`)?.mazes.map((maze) => maze.id)).toEqual([ids[0]]);
     expect(presetFor('solo-nope')).toBeNull();
     expect(presetFor('mian')).toBeNull();
-    expect(channelDirectory().map((c) => c.id)).toEqual(['main', 'debug', ...ids.map((id) => `solo-${id}`)]);
+    expect(channelDirectory(MAZES).map((c) => c.id)).toEqual(['main', 'debug', ...ids.map((id) => `solo-${id}`)]);
   });
 
   it('only one channel starts itself', () => {
-    expect(channelDirectory().filter((c) => c.autoStart).map((c) => c.id)).toEqual(['main']);
+    expect(channelDirectory(MAZES).filter((c) => c.autoStart).map((c) => c.id)).toEqual(['main']);
   });
 });
 
@@ -207,5 +219,30 @@ describe('looks', () => {
     const solo = presetFor(`solo-${ids[0]}`)!;
     const state = start(createChannel(`solo-${ids[0]}`, solo, 0, seeded()), solo, 0, seeded());
     expect([state.snapshot.styleId, state.snapshot.schemeId]).toEqual(['tube', 'classic']);
+  });
+});
+
+describe('a changing catalogue', () => {
+  it('waits in standby when nothing is published, and starts once something is', () => {
+    const empty = presetWith('main', [])!;
+    const idle = createChannel('main', empty, 0, seeded());
+    expect(idle.snapshot.phase).toBe('standby');
+    expect(start(idle, main, 1, seeded()).snapshot.phase).toBe('intro');
+  });
+
+  it('goes quiet when the last maze is unpublished mid-run', () => {
+    const playing = createChannel('main', main, 0, seeded());
+    const { state } = play(playing, presetWith('main', [])!, 1);
+    expect(state.snapshot.phase).toBe('standby');
+  });
+
+  it('drops an unpublished maze from the queue and plays a new one next pass', () => {
+    const playing = createChannel('main', main, 0, seeded());
+    const gone = playing.queue[0];
+    const added: MazeSummary = { ...MAZES[0], id: 'maze-new' };
+    const next = presetWith('main', [...MAZES.filter((maze) => maze.id !== gone), added])!;
+    const { shown } = play(playing, next, MAZES.length * 2);
+    expect(shown).not.toContain(gone);
+    expect(shown).toContain('maze-new');
   });
 });

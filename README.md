@@ -12,7 +12,7 @@ on to the next maze in a shuffled playlist, forever.
 - `shared/` — TypeScript types shared by worker and web (snapshot, phases)
 - `worker/` — Cloudflare Worker + Durable Object, the authoritative live channel
 - `web/` — Vite + React frontend that renders the walk
-- `mazes/` — source maze SVGs
+- `mazes/` — the first mazes: source SVGs and the records that seed a database
 - `ios/` — the Unmazing iOS app (iPhone and iPad), see `ios/README.md`
 - `pr-media/` — screenshots referenced from pull requests
 
@@ -33,12 +33,28 @@ npm run dev:web      # Vite dev server — http://localhost:5183
 
 Ports sit one above TotalTossupLive's so both projects can run side by side.
 
-## Adding mazes
+## Mazes
 
-Drop a single-tube TubeTiles SVG export into `mazes/source/` (named
-`maze-<n>.svg`) and run `npm run ingest`. That regenerates the per-maze
-records in `web/public/mazes/` and the manifest in
-`shared/src/mazes.generated.ts`; commit all three.
+The running service keeps its mazes in a database (Cloudflare D1, bound to
+the worker as `DB`), not in this repo. The channel schedules from the
+published ones, and clients fetch a maze when it is about to be shown:
+
+```
+GET /mazes              the published mazes (summaries)
+GET /mazes/:id.json     one full record
+```
+
+A fresh checkout has an empty local database. Create and fill it once:
+
+```bash
+npm run db:setup
+```
+
+`mazes/source/` holds the TubeTiles SVG exports the first mazes came from,
+and `mazes/records/` the records made from them by `npm run ingest`.
+`npm run seed` loads those records into an empty database (`-- --remote`
+for the deployed one). Schema changes go in `worker/migrations/` and are
+applied by `npm run deploy`.
 
 ## Watching
 

@@ -1,4 +1,4 @@
-import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, MAZES, type WalkPhase } from '@unmazing-live/shared'
+import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, type MazeSummary, type WalkPhase } from '@unmazing-live/shared'
 import { LookPicker } from './LookPicker'
 
 export interface DebugState {
@@ -12,6 +12,7 @@ export interface DebugState {
 }
 
 interface Props {
+  mazes: MazeSummary[]
   state: DebugState
   onPin: (mazeId: string | null) => void
   onTogglePlay: () => void
@@ -25,12 +26,12 @@ function clock(ms: number): string {
 }
 
 /** Local-only transport controls, shown with ?debug. */
-export function DebugBar({ state, onPin, onTogglePlay, onSeek, onRate }: Props) {
+export function DebugBar({ mazes, state, onPin, onTogglePlay, onSeek, onRate }: Props) {
   return (
     <div className="debug-bar">
       <select value={state.pinned ? state.mazeId : ''} onChange={(e) => onPin(e.target.value || null)}>
         <option value="">Shuffle ({state.mazeId})</option>
-        {MAZES.map((maze) => (
+        {mazes.map((maze) => (
           <option key={maze.id} value={maze.id}>
             {maze.title}
           </option>
