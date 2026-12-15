@@ -90,6 +90,8 @@ final class MazeStageView: UIView {
             || built!.rect != rect || built!.dots != scene.walkers.count {
             built?.layers.root.removeFromSuperlayer()
             built?.layers.glow?.removeFromSuperlayer()
+            // A new maze is a good moment to hear about new or changed schemes.
+            SchemeStore.shared.refresh()
             let layers = MazeLayers(prepared: maze, scheme: scheme, style: style, in: rect, dotCount: scene.walkers.count)
             layer.addSublayer(layers.root)
             if let light = layers.glow { glow.view.layer.addSublayer(light) }
