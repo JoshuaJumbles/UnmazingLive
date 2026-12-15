@@ -44,6 +44,28 @@ GET /mazes              the published mazes (summaries)
 GET /mazes/:id.json     one full record
 ```
 
+New mazes arrive through the admin API as TubeTiles SVG exports (single
+path only). An upload is ingested on the server (`shared/src/ingest.ts`)
+and stored as a draft; publishing puts it in the live playlist within
+about fifteen seconds.
+
+```
+GET    /admin/mazes                 every maze, drafts included
+POST   /admin/mazes?name=Maze 73    upload an SVG (the body) as a draft; &replace=1 to overwrite
+GET    /admin/mazes/:id.json        its record, whatever its status
+GET    /admin/mazes/:id/source      the SVG it was made from
+POST   /admin/mazes/:id/publish     into the live playlist
+POST   /admin/mazes/:id/unpublish   back to a draft
+DELETE /admin/mazes/:id             gone for good
+```
+
+Every admin route needs `Authorization: Bearer <ADMIN_TOKEN>`. Locally the
+token comes from `worker/.dev.vars` (see `.dev.vars.example`).
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" --data-binary @"Maze 73.svg" "http://localhost:8789/admin/mazes?name=Maze%2073"
+```
+
 A fresh checkout has an empty local database. Create and fill it once:
 
 ```bash

@@ -1,3 +1,4 @@
+import { handleAdmin } from './admin';
 import { loadCatalog, loadRecord } from './catalog';
 import { ChannelDurableObject, type Env } from './channelDurableObject';
 import { channelDirectory, presetFor } from './presets';
@@ -20,9 +21,16 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         status: 204,
-        headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400' },
+        headers: {
+          ...CORS,
+          'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+          'Access-Control-Max-Age': '86400',
+        },
       });
     }
+
+    if (url.pathname.startsWith('/admin/')) return handleAdmin(request, env, url);
 
     // The channel directory: a property of the code and the published
     // mazes, not of any one channel's state, so no Durable Object is woken
