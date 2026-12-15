@@ -29,14 +29,17 @@ function clock(ms: number): string {
 export function DebugBar({ mazes, state, onPin, onTogglePlay, onSeek, onRate }: Props) {
   return (
     <div className="debug-bar">
-      <select value={state.pinned ? state.mazeId : ''} onChange={(e) => onPin(e.target.value || null)}>
-        <option value="">Shuffle ({state.mazeId})</option>
-        {mazes.map((maze) => (
-          <option key={maze.id} value={maze.id}>
-            {maze.title}
-          </option>
-        ))}
-      </select>
+      {/* With one maze there is nothing to pick between. */}
+      {mazes.length > 1 && (
+        <select value={state.pinned ? state.mazeId : ''} onChange={(e) => onPin(e.target.value || null)}>
+          <option value="">Shuffle ({state.mazeId})</option>
+          {mazes.map((maze) => (
+            <option key={maze.id} value={maze.id}>
+              {maze.title}
+            </option>
+          ))}
+        </select>
+      )}
       <LookPicker auto={{ style: DEFAULT_STYLE_ID, scheme: DEFAULT_SCHEME_ID }} />
       <button type="button" onClick={onTogglePlay}>
         {state.playing ? 'Pause' : 'Play'}

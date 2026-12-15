@@ -58,7 +58,11 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
     }
 
     raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      // Give the page back the colour it had before any maze was shown.
+      document.body.style.backgroundColor = ''
+    }
   }, [])
 
   return (

@@ -9,6 +9,8 @@ export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN ?? 'http://loc
 // Object, so this is the entire mechanism — see worker/src/presets.ts.
 export const CHANNEL_ID = params.get('channel') ?? 'main';
 
+/** The admin tool: on admin.unmazing.live, or ?admin anywhere else. */
+export const ADMIN = window.location.hostname.startsWith('admin.') || params.has('admin');
 /** ?local plays from this tab's own clock with no server at all. */
 export const LOCAL = params.has('local');
 /** ?debug adds a readout and controls. */

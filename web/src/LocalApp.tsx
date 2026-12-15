@@ -10,7 +10,8 @@ import { phaseDurationMs, sceneAt } from './render/scene'
 import { styleFor } from './render/styles'
 
 // Local playback (?local): the sequence driven by this tab's own clock. The
-// worker is only asked which mazes exist, never what time it is. ?debug shows the transport bar. ?maze=maze-73 pins one maze.
+// worker is only asked which mazes exist, never what time it is. ?debug
+// shows the transport bar. ?maze=maze-73 pins one maze.
 // ?t=90 starts paused 90 seconds into the sequence (handy for screenshots).
 const params = new URLSearchParams(window.location.search)
 const DEBUG = params.has('debug')
@@ -50,8 +51,19 @@ export default function LocalApp() {
   return <LocalStage mazes={mazes} />
 }
 
-function LocalStage({ mazes }: { mazes: MazeSummary[] }) {
-  const pinnedAtStart = mazes.find((maze) => maze.id === params.get('maze')) ?? null
+interface LocalStageProps {
+  mazes: MazeSummary[]
+  /** Where a maze's record comes from; the public route unless told otherwise. */
+  load?: (id: string) => Promise<PreparedMaze>
+  /** Play only this maze, whatever the URL says. */
+  pin?: MazeSummary
+  /** Show the transport bar even without ?debug. */
+  bar?: boolean
+}
+
+/** A stage that plays `mazes` from this tab's own clock. */
+export function LocalStage({ mazes, load = loadMaze, pin, bar = DEBUG }: LocalStageProps) {
+  const pinnedAtStart = pin ?? mazes.find((maze) => maze.id === params.get('maze')) ?? null
   const playerRef = useRef<LocalPlayer>(null)
   playerRef.current ??= createPlayer(mazes, pinnedAtStart)
   const player = playerRef.current
@@ -63,13 +75,16 @@ function LocalStage({ mazes }: { mazes: MazeSummary[] }) {
 
   useEffect(() => {
     let cancelled = false
-    loadMaze(mazeId).then((maze) => {
-      if (!cancelled) loaded.current = maze
-    })
+    load(mazeId).then(
+      (maze) => {
+        if (!cancelled) loaded.current = maze
+      },
+      () => {},
+    )
     return () => {
       cancelled = true
     }
-  }, [mazeId])
+  }, [mazeId, load])
 
   const sync = useCallback(() => {
     setMazeId(player.maze.id)
@@ -78,10 +93,10 @@ function LocalStage({ mazes }: { mazes: MazeSummary[] }) {
 
   // Keep the debug readout moving without re-rendering every frame.
   useEffect(() => {
-    if (!DEBUG) return
+    if (!bar) return
     const timer = setInterval(sync, 100)
     return () => clearInterval(timer)
-  }, [sync])
+  }, [sync, bar])
 
   const frame = useCallback(
     (deltaMs: number): Frame | null => {
@@ -100,7 +115,7 @@ function LocalStage({ mazes }: { mazes: MazeSummary[] }) {
   return (
     <>
       <MazeStage frame={frame} />
-      {DEBUG && (
+      {bar && (
         <DebugBar
           mazes={mazes}
           state={debug}
