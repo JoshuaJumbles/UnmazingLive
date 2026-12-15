@@ -5,7 +5,7 @@ import type { MazeSummary } from '@unmazing-live/shared';
  * clients fetch a full record when one is about to be shown.
  */
 
-interface SummaryRow {
+export interface SummaryRow {
   id: string;
   title: string;
   width: number;
@@ -15,10 +15,26 @@ interface SummaryRow {
   closed: number;
 }
 
+export const summaryOf = (row: SummaryRow): MazeSummary => ({
+  id: row.id,
+  title: row.title,
+  width: row.width,
+  height: row.height,
+  tubeWidth: row.tube_width,
+  length: row.length,
+  closed: row.closed === 1,
+});
+
 /** How long a listing is reused within one isolate. A channel asks at
  * every phase change, and the list changes a few times a week. */
 const FRESH_FOR_MS = 15_000;
 let recent: { at: number; mazes: MazeSummary[] } | null = null;
+
+/** Call after changing what is published, so this isolate asks again. A
+ * channel running elsewhere catches up when its own copy goes stale. */
+export function forgetCatalog(): void {
+  recent = null;
+}
 
 /** Every published maze, oldest first. */
 export async function loadCatalog(db: D1Database): Promise<MazeSummary[]> {
@@ -29,15 +45,7 @@ export async function loadCatalog(db: D1Database): Promise<MazeSummary[]> {
        FROM mazes WHERE status = 'published' ORDER BY created_at, id`,
     )
     .all<SummaryRow>();
-  const mazes = results.map((row) => ({
-    id: row.id,
-    title: row.title,
-    width: row.width,
-    height: row.height,
-    tubeWidth: row.tube_width,
-    length: row.length,
-    closed: row.closed === 1,
-  }));
+  const mazes = results.map(summaryOf);
   recent = { at: Date.now(), mazes };
   return mazes;
 }
