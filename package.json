@@ -19,6 +19,7 @@
     "deploy": "npm run deploy:worker && npm run deploy:web",
     "generate:swift": "node tools/generate-swift.mjs",
     "seed": "node tools/seed-mazes.mjs",
+    "shortcut": "node tools/make-shortcut.mjs",
     "db:setup": "npm run migrate:local --workspace=worker && npm run seed"
   },
   "engines": {

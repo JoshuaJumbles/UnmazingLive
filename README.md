@@ -81,6 +81,19 @@ a live preview, and watch or skip the channels. It
 is part of the web build (`web/src/admin`), loaded only on that hostname,
 and asks once per device for the admin token.
 
+On iOS a shortcut sends a maze straight from the TubeTiles share sheet.
+Build it on a Mac, then AirDrop the file to the phone:
+
+```bash
+npm run shortcut
+```
+
+That writes a signed `shortcut/Send to Unmazing.shortcut` (not committed:
+a signed shortcut carries its signer's identity). Adding it asks for the
+admin token, which stays in the shortcut on that device. Sharing an SVG to
+it uploads the file as a draft named after the file and offers to open the
+admin tool; a refusal shows the service's reason.
+
 Every admin route needs `Authorization: Bearer <ADMIN_TOKEN>`. Locally the
 token comes from `worker/.dev.vars` (see `.dev.vars.example`).
 
