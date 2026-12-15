@@ -10,7 +10,7 @@ final class ColorScheme {
     let trail: [UIColor]
     let dots: [UIColor]
 
-    private init(_ data: SchemeData) {
+    init(_ data: SchemeData) {
         id = data.id
         background = UIColor(css: data.background)
         wall = UIColor(css: data.wall)
@@ -20,12 +20,11 @@ final class ColorScheme {
         dots = data.dots.map(UIColor.init(css:))
     }
 
-    private static let all = GeneratedLooks.schemes.map(ColorScheme.init)
-
-    /// The scheme with this id, or the default: a build that has never
-    /// heard of a newer scheme still plays, in a look it knows.
-    static func named(_ id: String?) -> ColorScheme {
-        all.first { $0.id == id } ?? all.first { $0.id == GeneratedLooks.defaultSchemeId } ?? all[0]
+    /// The scheme with this id, or the default while it is unknown: a
+    /// scheme published a moment ago plays in a look this build knows until
+    /// the list arrives. See SchemeStore.
+    @MainActor static func named(_ id: String?) -> ColorScheme {
+        SchemeStore.shared.scheme(id)
     }
 }
 

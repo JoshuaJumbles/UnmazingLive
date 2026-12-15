@@ -19,6 +19,9 @@ enum Endpoints {
         return parts.url!
     }
 
+    /// The published colour schemes, colours and all.
+    static let schemes = api.appendingPathComponent("schemes")
+
     static func maze(_ id: String) -> URL {
         api.appendingPathComponent("mazes").appendingPathComponent("\(id).json")
     }
