@@ -1,4 +1,5 @@
 import type { ChannelPayload, ChannelSnapshot } from '@unmazing-live/shared';
+import { isAdmin as carriesAdminToken } from './admin';
 import { loadCatalog } from './catalog';
 import { advance, createChannel, start, stop, type ChannelState } from './channel';
 import { presetFor, type ChannelPreset } from './presets';
@@ -15,6 +16,8 @@ const STATE_KEY = 'state';
 
 // Read-only routes are open to any origin, and never cached: a snapshot is
 // only true for the phase it describes.
+/** How far past its end a phase may be before its alarm counts as lost. */
+const LOST_ALARM_MS = 5_000;
 const READ_HEADERS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
 
 /** Uniform integer in [0, n) from the platform's CSPRNG. */
@@ -62,7 +65,8 @@ export class ChannelDurableObject implements DurableObject {
     const post = request.method === 'POST';
     // A channel that is meant to run forever can only be interrupted by an
     // admin; a test channel is anyone's to start, stop and skip.
-    const mayInterrupt = !preset.autoStart || this.isAdmin(url);
+    const admin = this.isAdmin(url) || carriesAdminToken(request, this.env);
+    const mayInterrupt = !preset.autoStart || admin;
 
     if (route === '/ws') return this.acceptSocket(request, current);
 
@@ -73,20 +77,20 @@ export class ChannelDurableObject implements DurableObject {
     }
 
     if (route === '/stop' && post) {
-      if (!mayInterrupt) return new Response('unauthorized', { status: 401 });
+      if (!mayInterrupt) return new Response('unauthorized', { status: 401, headers: READ_HEADERS });
       return this.respond(await this.commit(stop(current, Date.now())));
     }
 
     if (route === '/skip' && post) {
       // Ends the current phase now instead of waiting for its alarm.
-      if (!mayInterrupt) return new Response('unauthorized', { status: 401 });
+      if (!mayInterrupt) return new Response('unauthorized', { status: 401, headers: READ_HEADERS });
       return this.respond(await this.commit(advance(current, preset, Date.now(), randomBelow)));
     }
 
     if (route === '/reset' && post) {
       // Wipes the channel and bootstraps it fresh — for recovering one that
       // is wedged, or a deliberate clean slate.
-      if (!this.isAdmin(url)) return new Response('unauthorized', { status: 401 });
+      if (!admin) return new Response('unauthorized', { status: 401, headers: READ_HEADERS });
       await this.state.storage.deleteAlarm();
       await this.state.storage.deleteAll();
       return this.respond(await this.load(channelId, preset));
@@ -131,6 +135,13 @@ export class ChannelDurableObject implements DurableObject {
     // one is published and somebody looks.
     if (preset.autoStart && stored.snapshot.phase === 'standby' && preset.mazes.length > 0) {
       return this.commit(start(stored, preset, Date.now(), randomBelow));
+    }
+    // A phase that is over with no alarm pending means the alarm was lost:
+    // the runtime gives up on one that keeps failing (while the database
+    // is unreachable, say). Move on now rather than stay frozen.
+    const { phase, phaseEndsAt } = stored.snapshot;
+    if (phase !== 'standby' && phaseEndsAt < Date.now() - LOST_ALARM_MS && (await this.state.storage.getAlarm()) === null) {
+      return this.commit(advance(stored, preset, Date.now(), randomBelow));
     }
     return stored;
   }

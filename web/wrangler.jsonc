@@ -8,6 +8,8 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [
-    { "pattern": "unmazing.live", "custom_domain": true }
+    { "pattern": "unmazing.live", "custom_domain": true },
+    // The same build; it shows the admin tool on this hostname.
+    { "pattern": "admin.unmazing.live", "custom_domain": true }
   ]
 }

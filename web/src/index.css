@@ -69,6 +69,24 @@ body {
   white-space: nowrap;
 }
 
+/* On a phone the controls wrap, and the scrubber gets a row to itself. */
+@media (max-width: 640px) {
+  .debug-bar {
+    flex-wrap: wrap;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .debug-bar input[type='range'] {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .debug-readout {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .debug-readout-left {
   flex: 1;
   min-width: 0;

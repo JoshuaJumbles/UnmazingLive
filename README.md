@@ -59,6 +59,12 @@ POST   /admin/mazes/:id/unpublish   back to a draft
 DELETE /admin/mazes/:id             gone for good
 ```
 
+The admin tool at `admin.unmazing.live` (locally `http://localhost:5183/?admin`)
+does all of this from a phone: add mazes from the file picker, preview a
+draft in any style and scheme, publish, and watch or skip the channels. It
+is part of the web build (`web/src/admin`), loaded only on that hostname,
+and asks once per device for the admin token.
+
 Every admin route needs `Authorization: Bearer <ADMIN_TOKEN>`. Locally the
 token comes from `worker/.dev.vars` (see `.dev.vars.example`).
 
@@ -124,9 +130,9 @@ GET  /channels                  what channels exist
 GET  /channels/:id/snapshot     current state
 GET  /channels/:id/ws           WebSocket: a snapshot on connect and on every change
 POST /channels/:id/start        leave standby
-POST /channels/:id/stop         return to standby   (main: ?token=ADMIN_TOKEN)
-POST /channels/:id/skip         end the current phase now   (main: ?token=ADMIN_TOKEN)
-POST /channels/:id/reset        wipe and re-bootstrap   (always ?token=ADMIN_TOKEN)
+POST /channels/:id/stop         return to standby   (main: admin only)
+POST /channels/:id/skip         end the current phase now   (main: admin only)
+POST /channels/:id/reset        wipe and re-bootstrap   (admin only)
 ```
 
 ```bash
