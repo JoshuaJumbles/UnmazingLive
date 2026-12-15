@@ -1,24 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, MAZES, schemeFor } from '@unmazing-live/shared'
+import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, schemeFor, type MazeSummary } from '@unmazing-live/shared'
 import { DebugBar, type DebugState } from './components/DebugBar'
 import { MazeStage, type Frame } from './components/MazeStage'
-import { loadMaze } from './lib/loadMaze'
+import { loadCatalog, loadMaze } from './lib/loadMaze'
 import { look } from './lib/look'
 import { LocalPlayer } from './lib/localPlayer'
 import type { PreparedMaze } from './render/prepare'
 import { phaseDurationMs, sceneAt } from './render/scene'
 import { styleFor } from './render/styles'
 
-// Local playback (?local): the sequence driven by this tab's own clock, with
-// no server. ?debug shows the transport bar. ?maze=maze-73 pins one maze.
+// Local playback (?local): the sequence driven by this tab's own clock. The
+// worker is only asked which mazes exist, never what time it is. ?debug shows the transport bar. ?maze=maze-73 pins one maze.
 // ?t=90 starts paused 90 seconds into the sequence (handy for screenshots).
 const params = new URLSearchParams(window.location.search)
 const DEBUG = params.has('debug')
-const PINNED = MAZES.find((maze) => maze.id === params.get('maze')) ?? null
 const START_AT_S = params.has('t') ? Number(params.get('t')) : null
 
-function createPlayer(): LocalPlayer {
-  const player = new LocalPlayer(PINNED)
+function createPlayer(mazes: MazeSummary[], pinned: MazeSummary | null): LocalPlayer {
+  const player = new LocalPlayer(mazes, pinned)
   if (START_AT_S !== null && Number.isFinite(START_AT_S)) {
     player.timeMs = Math.min(START_AT_S * 1000, player.totalMs - 1)
     player.playing = false
@@ -39,12 +38,26 @@ function snapshot(player: LocalPlayer, pinned: boolean): DebugState {
 }
 
 export default function LocalApp() {
+  const [mazes, setMazes] = useState<MazeSummary[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    loadCatalog().then(setMazes, () => setFailed(true))
+  }, [])
+
+  if (failed) return <div className="notice">Could not reach the maze list.</div>
+  if (!mazes) return null
+  if (mazes.length === 0) return <div className="notice">No mazes are published.</div>
+  return <LocalStage mazes={mazes} />
+}
+
+function LocalStage({ mazes }: { mazes: MazeSummary[] }) {
+  const pinnedAtStart = mazes.find((maze) => maze.id === params.get('maze')) ?? null
   const playerRef = useRef<LocalPlayer>(null)
-  playerRef.current ??= createPlayer()
+  playerRef.current ??= createPlayer(mazes, pinnedAtStart)
   const player = playerRef.current
 
   const loaded = useRef<PreparedMaze | null>(null)
-  const pinnedRef = useRef(PINNED !== null)
+  const pinnedRef = useRef(pinnedAtStart !== null)
   const [mazeId, setMazeId] = useState(player.maze.id)
   const [debug, setDebug] = useState(() => snapshot(player, pinnedRef.current))
 
@@ -89,10 +102,11 @@ export default function LocalApp() {
       <MazeStage frame={frame} />
       {DEBUG && (
         <DebugBar
+          mazes={mazes}
           state={debug}
           onPin={(id) => {
             pinnedRef.current = id !== null
-            player.pin(MAZES.find((maze) => maze.id === id) ?? null)
+            player.pin(mazes.find((maze) => maze.id === id) ?? null)
             sync()
           }}
           onTogglePlay={() => {

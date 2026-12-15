@@ -1,0 +1,3 @@
+# Mazes used to be files on this site; pages and apps loaded before the
+# move still ask for them here.
+/mazes/* https://api.unmazing.live/mazes/:splat 302

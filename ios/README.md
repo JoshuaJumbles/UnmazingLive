@@ -17,7 +17,7 @@ The app is a second client of the same channel the website watches
 arithmetic, so the two stay in step.
 
 - `Live/` — the channel connection and the maze store. Mazes are fetched
-  from `unmazing.live` as needed and kept on disk.
+  from the worker (`/mazes/<id>.json`) as needed and kept on disk.
 - `Model/` — the snapshot, maze and walk-timing types, ported from `shared/`.
 - `Render/` — the drawing: Core Animation shape layers, one per short
   stretch of the walk.

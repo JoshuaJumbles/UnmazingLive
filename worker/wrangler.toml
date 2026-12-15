@@ -23,3 +23,11 @@ class_name = "ChannelDurableObject"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChannelDurableObject"]
+
+# The mazes. Schema in migrations/; `npm run seed` fills a fresh database
+# from mazes/records.
+[[d1_databases]]
+binding = "DB"
+database_name = "unmazing-live"
+database_id = "20a099a9-eba8-4fc4-8524-e43fab189ce2"
+migrations_dir = "migrations"

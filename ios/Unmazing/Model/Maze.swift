@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// A maze record, as served from /mazes/<id>.json; see shared/src/maze.ts.
+/// A maze record, as served from the worker's /mazes/<id>.json; see shared/src/maze.ts.
 /// Everything placed along the walk is an arc-length distance from the
 /// start of `points`.
 struct Maze: Decodable {

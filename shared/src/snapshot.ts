@@ -12,7 +12,7 @@ export interface ChannelSnapshot extends PhaseWindow {
   channelId: string;
 
   /** The maze on screen, or null while the channel is in standby. Its
-   * geometry is fetched separately (/mazes/<id>.json on the web origin). */
+   * geometry is fetched separately (GET /mazes/<id>.json on the worker). */
   mazeId: string | null;
   /** The maze after this one, so clients can load it ahead of time. Null
    * when the channel will return to standby once this maze is done. */

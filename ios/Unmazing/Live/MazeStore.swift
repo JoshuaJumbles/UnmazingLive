@@ -1,6 +1,6 @@
 import Foundation
 
-/// Mazes, fetched from the site as they are needed and kept: in memory
+/// Mazes, fetched from the channel worker as they are needed and kept: in memory
 /// for this run, and on disk so a maze seen once still plays offline.
 /// New mazes reach the app without an update.
 @MainActor

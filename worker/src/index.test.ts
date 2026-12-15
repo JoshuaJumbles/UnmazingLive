@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import worker from './index';
 import type { Env } from './channelDurableObject';
 
-const env = {} as Env;
+// An empty maze store: enough for routes that only list what is published.
+const env = {
+  DB: { prepare: () => ({ all: async () => ({ results: [] }) }) },
+} as unknown as Env;
 
 describe('www redirect', () => {
   it('sends www to the bare domain, keeping path and query', async () => {

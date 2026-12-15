@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8789 --inspector-port 9231",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler d1 migrations apply unmazing-live --remote && wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "migrate:local": "wrangler d1 migrations apply unmazing-live --local"
   },
   "dependencies": {
     "@unmazing-live/shared": "*"
