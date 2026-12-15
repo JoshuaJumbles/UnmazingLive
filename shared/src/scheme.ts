@@ -64,3 +64,109 @@ export const DEFAULT_SCHEME_ID = 'classic';
 export function schemeFor(id: string | null | undefined): ColorScheme {
   return SCHEMES.find((scheme) => scheme.id === id) ?? SCHEMES.find((scheme) => scheme.id === DEFAULT_SCHEME_ID)!;
 }
+
+// ------------------------------------------------------------ checking
+//
+// Schemes can be made in the admin tool and stored, so they arrive as
+// data. These decide what counts as a scheme, and whether one keeps the
+// rule at the top of this file.
+
+/** A problem with a scheme, worded for the person editing it. */
+export class SchemeError extends Error {}
+
+const HEX = /^#[0-9a-f]{6}$/;
+const RGBA = /^rgba\((\d{1,3}), ?(\d{1,3}), ?(\d{1,3}), ?(0|1|0?\.\d{1,4})\)$/;
+
+function hex(value: unknown, role: string): string {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!HEX.test(text)) throw new SchemeError(`The ${role} colour must look like #1a2b3c.`);
+  return text;
+}
+
+function three(value: unknown, role: string): [string, string, string] {
+  if (!Array.isArray(value) || value.length !== 3) throw new SchemeError(`A scheme needs three ${role} colours.`);
+  return [hex(value[0], `first ${role}`), hex(value[1], `second ${role}`), hex(value[2], `third ${role}`)];
+}
+
+/** "#rrggbb" plus an opacity, as the one form `cell` is stored in. */
+export function cellColor(color: string, opacity: number): string {
+  const n = Number.parseInt(color.slice(1), 16);
+  const alpha = Math.round(Math.min(1, Math.max(0, opacity)) * 1000) / 1000;
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** The colour and opacity of a `cell` value: the reverse of cellColor. */
+export function cellParts(cell: string): { color: string; opacity: number } {
+  const m = cell.match(RGBA);
+  if (!m) return { color: HEX.test(cell) ? cell : '#ffffff', opacity: HEX.test(cell) ? 1 : 0.045 };
+  const channel = (text: string) => Math.min(255, Number(text)).toString(16).padStart(2, '0');
+  return { color: `#${channel(m[1])}${channel(m[2])}${channel(m[3])}`, opacity: Number(m[4]) };
+}
+
+/**
+ * Reads a scheme out of untrusted data, keeping only what a scheme has and
+ * only colours in the two exact forms the renderers read. Throws
+ * SchemeError for anything else.
+ */
+export function parseScheme(input: unknown, id: string): ColorScheme {
+  if (typeof input !== 'object' || input === null) throw new SchemeError('That is not a colour scheme.');
+  const data = input as Record<string, unknown>;
+  const title = typeof data.title === 'string' ? data.title.trim().slice(0, 40) : '';
+  if (!title) throw new SchemeError('The scheme needs a name.');
+  const cell = typeof data.cell === 'string' ? data.cell.trim().toLowerCase() : '';
+  if (!HEX.test(cell) && !RGBA.test(cell)) throw new SchemeError('The cell colour is not one this can read.');
+  const { color, opacity } = cellParts(cell);
+  return {
+    id,
+    title,
+    background: hex(data.background, 'background'),
+    wall: hex(data.wall, 'wall'),
+    path: hex(data.path, 'path'),
+    cell: cellColor(color, opacity),
+    trail: three(data.trail, 'trail'),
+    dots: three(data.dots, 'dot'),
+  };
+}
+
+/** How bright a colour looks, 0 (black) to 1 (white): WCAG relative luminance. */
+export function luminance(color: string): number {
+  const n = Number.parseInt(color.slice(1), 16);
+  const linear = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(n >> 16) + 0.7152 * linear((n >> 8) & 255) + 0.0722 * linear(n & 255);
+}
+
+/** How strongly two colours stand apart, 1 (identical) to 21: WCAG contrast. */
+export function contrast(a: string, b: string): number {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/** The finished trail must stand at least this far from the unworked path. */
+export const MIN_FINISH_CONTRAST = 3;
+/** Each trail stage must be at least this much brighter than the one before. */
+const MIN_STEP = 1.15;
+
+/**
+ * The ways a scheme breaks the brightness rule; empty when it keeps it. A
+ * scheme with problems can be saved as a draft but not put on air.
+ */
+export function schemeProblems(scheme: ColorScheme): string[] {
+  const problems: string[] = [];
+  const [first, second, third] = scheme.trail;
+  if (contrast(first, second) < MIN_STEP || luminance(second) <= luminance(first)) {
+    problems.push('The second trail colour should be brighter than the first.');
+  }
+  if (contrast(second, third) < MIN_STEP || luminance(third) <= luminance(second)) {
+    problems.push('The third trail colour should be brighter than the second.');
+  }
+  if (luminance(third) <= luminance(scheme.path) || contrast(third, scheme.path) < MIN_FINISH_CONTRAST) {
+    problems.push('The finished trail should be clearly brighter than the unwalked path.');
+  }
+  if (contrast(scheme.path, scheme.background) < 1.2) {
+    problems.push('The unwalked path is too close to the background to see.');
+  }
+  return problems;
+}

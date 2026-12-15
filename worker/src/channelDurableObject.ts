@@ -1,6 +1,7 @@
 import type { ChannelPayload, ChannelSnapshot } from '@unmazing-live/shared';
 import { isAdmin as carriesAdminToken } from './admin';
 import { loadCatalog } from './catalog';
+import { loadSchemes } from './schemes';
 import { advance, createChannel, start, stop, type ChannelState } from './channel';
 import { presetFor, type ChannelPreset } from './presets';
 
@@ -58,7 +59,7 @@ export class ChannelDurableObject implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const [, channelId, route = ''] = url.pathname.match(/^\/channels\/([^/]+)(\/[^/]*)?$/) ?? [];
-    const preset = channelId ? presetFor(channelId, await loadCatalog(this.env.DB)) : null;
+    const preset = channelId ? await this.presetFor(channelId) : null;
     if (!channelId || !preset) return new Response('no such channel', { status: 404 });
 
     const current = await this.load(channelId, preset);
@@ -103,7 +104,7 @@ export class ChannelDurableObject implements DurableObject {
   async alarm(): Promise<void> {
     const stored = await this.state.storage.get<ChannelState>(STATE_KEY);
     if (!stored) return;
-    const preset = presetFor(stored.snapshot.channelId, await loadCatalog(this.env.DB));
+    const preset = await this.presetFor(stored.snapshot.channelId);
     // The channel's preset is gone (a solo channel whose maze was
     // unpublished, say): let it go quiet.
     if (!preset) return;
@@ -121,6 +122,12 @@ export class ChannelDurableObject implements DurableObject {
     } catch {
       // already closed
     }
+  }
+
+  /** The channel's preset as of what is published right now. */
+  private async presetFor(channelId: string): Promise<ChannelPreset | null> {
+    const [mazes, schemes] = await Promise.all([loadCatalog(this.env.DB), loadSchemes(this.env.DB)]);
+    return presetFor(channelId, mazes, schemes.map((scheme) => scheme.id));
   }
 
   private isAdmin(url: URL): boolean {

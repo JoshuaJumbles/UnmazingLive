@@ -1,6 +1,7 @@
 import { IngestError, ingestSvg, type MazeSummary } from '@unmazing-live/shared';
 import { forgetCatalog, type SummaryRow, summaryOf } from './catalog';
 import type { Env } from './channelDurableObject';
+import { handleAdminSchemes } from './schemes';
 
 /**
  * The admin API: everything that changes what the service plays. Mazes
@@ -15,6 +16,9 @@ import type { Env } from './channelDurableObject';
  *   POST   /admin/mazes/:id/publish     into the live playlist
  *   POST   /admin/mazes/:id/unpublish   out of it, back to a draft
  *   DELETE /admin/mazes/:id             gone for good
+ *
+ * Colour schemes have their own routes under /admin/schemes: see
+ * schemes.ts.
  *
  * Every route needs `Authorization: Bearer <ADMIN_TOKEN>`.
  */
@@ -69,6 +73,8 @@ export async function handleAdmin(request: Request, env: Env, url: URL): Promise
   if (!isAdmin(request, env)) return fail(401, 'unauthorized');
   const db = env.DB;
   const { method } = request;
+
+  if (url.pathname.startsWith('/admin/schemes')) return handleAdminSchemes(request, db, url);
 
   if (url.pathname === '/admin/mazes' && method === 'GET') {
     const { results } = await db.prepare(`SELECT ${COLUMNS} FROM mazes ORDER BY created_at, id`).all<AdminRow>();

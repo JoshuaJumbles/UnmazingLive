@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { schemeFor, type ChannelPayload } from '@unmazing-live/shared'
+import type { ChannelPayload } from '@unmazing-live/shared'
 import { LookPicker } from './components/LookPicker'
 import { MazeStage, type Frame } from './components/MazeStage'
 import { ChannelConnection } from './lib/channelConnection'
 import { CHANNEL_ID, DEBUG } from './lib/config'
 import { loadMaze, peekMaze } from './lib/loadMaze'
 import { look } from './lib/look'
+import { refreshSchemes, schemeById } from './lib/schemes'
 import { sceneAt } from './render/scene'
 import { styleFor } from './render/styles'
 
@@ -43,6 +44,8 @@ export default function LiveApp() {
   useEffect(() => {
     if (mazeId) void loadMaze(mazeId)
     if (nextMazeId) void loadMaze(nextMazeId)
+    // A scheme may have been added or changed since the last maze.
+    refreshSchemes()
   }, [mazeId, nextMazeId])
 
   // Keeps the debug countdown moving.
@@ -61,7 +64,7 @@ export default function LiveApp() {
     // Hold at the end of a phase until the channel says what comes next.
     const elapsed = Math.min(duration, Math.max(0, connection.now() - current.phaseStartedAt))
     // The channel's look, unless this viewer has picked their own.
-    const scheme = schemeFor(look.scheme ?? current.schemeId)
+    const scheme = schemeById(look.scheme ?? current.schemeId)
     const style = styleFor(look.style ?? current.styleId)
     return { maze, scheme, style, ...sceneAt(maze.maze, current.phase, elapsed, duration, current.walk) }
   }, [connection])
@@ -92,7 +95,7 @@ export default function LiveApp() {
             <span className="debug-readout debug-readout-left">
               {payload.phase}
               {payload.mazeId && ` · ${payload.mazeId}`}
-              {payload.mazeId && ` · ${styleFor(payload.styleId).id} + ${schemeFor(payload.schemeId).id}`}
+              {payload.mazeId && ` · ${styleFor(payload.styleId).id} + ${schemeById(payload.schemeId).id}`}
               {payload.phase !== 'standby' && ` · ${clock(payload.phaseEndsAt - connection.now())} left`}
               {payload.nextMazeId && ` · next ${payload.nextMazeId}`}
               {` · walk ${payload.walkNumber}`}
@@ -103,7 +106,7 @@ export default function LiveApp() {
           <LookPicker
             auto={{
               style: styleFor(payload?.styleId).id,
-              scheme: schemeFor(payload?.schemeId).id,
+              scheme: schemeById(payload?.schemeId).id,
             }}
           />
           {interruptible && payload && payload.phase !== 'standby' && (

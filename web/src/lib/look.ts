@@ -1,4 +1,4 @@
-import { SCHEMES, STYLES } from '@unmazing-live/shared';
+import { STYLES } from '@unmazing-live/shared';
 
 /**
  * This viewer's own choice of look, which wins over whatever the channel
@@ -8,10 +8,12 @@ import { SCHEMES, STYLES } from '@unmazing-live/shared';
 const params = new URLSearchParams(window.location.search);
 
 type Part = 'style' | 'scheme';
-const KNOWN: Record<Part, { id: string }[]> = { style: STYLES, scheme: SCHEMES };
-
 function known(part: Part, id: string | null): string | null {
-  return KNOWN[part].some((entry) => entry.id === id) ? id : null;
+  if (!id) return null;
+  // Schemes are published at runtime, so any well-formed id may turn out
+  // to be one; an id nobody has heard of plays in the default scheme.
+  if (part === 'scheme') return /^[a-z0-9-]{1,60}$/.test(id) ? id : null;
+  return STYLES.some((entry) => entry.id === id) ? id : null;
 }
 
 export const look: Record<Part, string | null> = {

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import './admin.css'
-import { api, savedToken, Unauthorized, type AdminMaze } from './api'
+import { api, savedToken, Unauthorized, type AdminMaze, type AdminScheme } from './api'
 import { LivePanel } from './LivePanel'
 import { MazesPanel } from './MazesPanel'
 import { PreviewPanel } from './PreviewPanel'
+import { SchemeEditor } from './SchemeEditor'
+import { SchemesPanel } from './SchemesPanel'
 
-type Tab = 'mazes' | 'live'
+type Tab = 'mazes' | 'schemes' | 'live'
 
 /**
  * The admin tool: add mazes, look at them, and decide what is on air.
@@ -18,11 +20,16 @@ export default function AdminApp() {
   const [mazes, setMazes] = useState<AdminMaze[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState<string | null>(null)
+  const [schemes, setSchemes] = useState<AdminScheme[] | null>(null)
+  /** The scheme open in the editor: a stored one, or a new one not saved yet. */
+  const [editing, setEditing] = useState<{ scheme: AdminScheme; isNew: boolean } | null>(null)
 
   const signOut = useCallback(() => {
     savedToken.clear()
     setSignedIn(false)
     setMazes(null)
+    setSchemes(null)
+    setEditing(null)
   }, [])
 
   /** Runs an admin action, signing out if the token has stopped working. */
@@ -42,8 +49,9 @@ export default function AdminApp() {
   )
 
   const refresh = useCallback(async () => {
-    const list = await attempt(api.mazes)
+    const [list, looks] = await Promise.all([attempt(api.mazes), attempt(api.schemes)])
     if (list) setMazes(list)
+    if (looks) setSchemes(looks)
   }, [attempt])
 
   useEffect(() => {
@@ -65,6 +73,22 @@ export default function AdminApp() {
     )
   }
 
+  if (editing) {
+    return (
+      <SchemeEditor
+        key={editing.scheme.id + String(editing.isNew)}
+        initial={editing.scheme}
+        isNew={editing.isNew}
+        taken={(schemes ?? []).map((scheme) => scheme.id)}
+        mazes={(mazes ?? []).filter((maze) => maze.status === 'published')}
+        onClose={() => {
+          setEditing(null)
+          void refresh()
+        }}
+      />
+    )
+  }
+
   return (
     <div className="admin">
       <header className="admin-header">
@@ -72,6 +96,9 @@ export default function AdminApp() {
         <nav>
           <button type="button" className={tab === 'mazes' ? 'tab tab-on' : 'tab'} onClick={() => setTab('mazes')}>
             Mazes
+          </button>
+          <button type="button" className={tab === 'schemes' ? 'tab tab-on' : 'tab'} onClick={() => setTab('schemes')}>
+            Schemes
           </button>
           <button type="button" className={tab === 'live' ? 'tab tab-on' : 'tab'} onClick={() => setTab('live')}>
             Live
@@ -91,6 +118,7 @@ export default function AdminApp() {
       {tab === 'mazes' && (
         <MazesPanel mazes={mazes} attempt={attempt} refresh={refresh} onPreview={(id) => setPreviewing(id)} />
       )}
+      {tab === 'schemes' && <SchemesPanel schemes={schemes} onEdit={(scheme, isNew) => setEditing({ scheme, isNew })} />}
       {tab === 'live' && <LivePanel attempt={attempt} />}
     </div>
   )

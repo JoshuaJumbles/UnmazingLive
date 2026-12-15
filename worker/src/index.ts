@@ -2,6 +2,7 @@ import { handleAdmin } from './admin';
 import { loadCatalog, loadRecord } from './catalog';
 import { ChannelDurableObject, type Env } from './channelDurableObject';
 import { channelDirectory, presetFor } from './presets';
+import { loadSchemes } from './schemes';
 
 export { ChannelDurableObject };
 
@@ -23,7 +24,7 @@ export default {
         status: 204,
         headers: {
           ...CORS,
-          'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Authorization, Content-Type',
           'Access-Control-Max-Age': '86400',
         },
@@ -42,6 +43,14 @@ export default {
     // The published mazes: the list, then one full record at a time.
     if (url.pathname === '/mazes' && request.method === 'GET') {
       return Response.json({ mazes: await loadCatalog(env.DB) }, { headers: CORS });
+    }
+    // The published colour schemes, colours and all: small, and read by
+    // every viewer, so browsers and the edge may keep it for a moment.
+    if (url.pathname === '/schemes' && request.method === 'GET') {
+      return Response.json(
+        { schemes: await loadSchemes(env.DB) },
+        { headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=30' } },
+      );
     }
     const mazeId = url.pathname.match(/^\/mazes\/([^/]+?)(\.json)?$/)?.[1];
     if (mazeId && request.method === 'GET') {
