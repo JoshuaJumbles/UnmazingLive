@@ -83,7 +83,7 @@ final class MazeLayers {
             under.addSublayer(stroke(full, scheme.wall, maze.wallWidth * scale, cap: .round))
         }
 
-        let spans = Self.overSpans(maze)
+        let spans = Self.overSpans(prepared)
         let backing = CGMutablePath()
         // Stop the backing a hair short of the strand's ends, so its edge
         // never shows as a line across the tube where over meets under.
@@ -95,8 +95,10 @@ final class MazeLayers {
         backingLayer.zPosition = -1
         over.addSublayer(backingLayer)
 
-        // Cut at every crossing edge, and often enough in between.
+        // Cut where each loop begins, at every crossing edge, and often
+        // enough in between.
         var cuts: Set<Double> = [0, maze.length]
+        for loop in prepared.loops { cuts.insert(loop.s) }
         for span in spans { cuts.insert(span.lowerBound); cuts.insert(span.upperBound) }
         let step = Self.stretchTubes * maze.tubeWidth
         var s = step
@@ -238,14 +240,15 @@ final class MazeLayers {
     }
 
     /// Each over-strand as a span of the walk, merged where they touch. A
-    /// closed walk's strand that straddles the seam becomes two.
-    private static func overSpans(_ maze: Maze) -> [ClosedRange<Double>] {
+    /// closed loop's strand that straddles the seam becomes two.
+    private static func overSpans(_ prepared: PreparedMaze) -> [ClosedRange<Double>] {
         var pieces: [ClosedRange<Double>] = []
-        for crossing in maze.crossings where crossing.count == 2 {
+        for crossing in prepared.maze.crossings where crossing.count == 2 {
             let from = max(0, crossing[0])
-            if crossing[1] > maze.length {
-                pieces.append(from...maze.length)
-                pieces.append(0...min(maze.length, crossing[1] - maze.length))
+            let loop = prepared.loopSpan(at: from)
+            if crossing[1] > loop.upperBound {
+                pieces.append(from...loop.upperBound)
+                pieces.append(loop.lowerBound...min(loop.upperBound, loop.lowerBound + crossing[1] - loop.upperBound))
             } else if crossing[1] > from {
                 pieces.append(from...crossing[1])
             }

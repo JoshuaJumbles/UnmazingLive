@@ -22,6 +22,19 @@ struct Maze: Decodable {
         let strokeWidth: Double
     }
 
+    /// One separate path of a maze that has several. They are stored in
+    /// walking order, end to end: the next begins, somewhere else on the
+    /// maze, at the distance where the last one finished.
+    struct Loop: Decodable {
+        /// Index of its first point in `points`, and how many it has.
+        let start: Int
+        let count: Int
+        /// Distance along the whole walk at which it begins.
+        let s: Double
+        let length: Double
+        let closed: Bool
+    }
+
     let id: String
     let width: Double
     let height: Double
@@ -31,8 +44,11 @@ struct Maze: Decodable {
     let closed: Bool
     /// Flat [x0, y0, x1, y1, ...] polyline of the whole walk.
     let points: [Double]
+    /// Present only when there is more than one; see `PreparedMaze.loops`.
+    let loops: [Loop]?
     /// [s0, s1] spans that pass over another part of the walk. On a closed
-    /// walk a span may run past `length` (it straddles the seam).
+    /// loop a span may run past the loop's end (it straddles the seam, and
+    /// carries on from the loop's start).
     let crossings: [[Double]]
     let rooms: [Room]
     let bounds: Bounds?
@@ -45,17 +61,44 @@ final class PreparedMaze {
     let count: Int
     /// cum[i] = arc length from the start of the walk to point i.
     let cum: [Double]
+    /// The maze's separate paths in walking order; most mazes have just one.
+    let loops: [Maze.Loop]
+    /// The first point of every loop: no line leads to it from the point before.
+    private let starts: Set<Int>
 
     init(_ maze: Maze) {
         self.maze = maze
         count = maze.points.count / 2
+        loops = maze.loops ?? [Maze.Loop(start: 0, count: count, s: 0, length: maze.length, closed: maze.closed)]
+        starts = Set(loops.map(\.start))
         var cum = [Double](repeating: 0, count: count)
-        for i in 1..<max(count, 1) {
-            let dx = maze.points[i * 2] - maze.points[i * 2 - 2]
-            let dy = maze.points[i * 2 + 1] - maze.points[i * 2 - 1]
-            cum[i] = cum[i - 1] + (dx * dx + dy * dy).squareRoot()
+        for (n, loop) in loops.enumerated() {
+            let points = loop.start..<min(count, loop.start + loop.count)
+            guard points.count > 1 else { continue }
+            cum[loop.start] = loop.s
+            for i in points.dropFirst() {
+                let dx = maze.points[i * 2] - maze.points[i * 2 - 2]
+                let dy = maze.points[i * 2 + 1] - maze.points[i * 2 - 1]
+                cum[i] = cum[i - 1] + (dx * dx + dy * dy).squareRoot()
+            }
+            // Points are stored rounded, so a loop can measure a hair off
+            // its length. Settle that within the loop: the next one starts
+            // exactly where this one ends.
+            if maze.loops != nil {
+                let end = n + 1 < loops.count ? loops[n + 1].s : maze.length
+                let measured = cum[points.upperBound - 1] - loop.s
+                for i in points.dropFirst() where measured > 0 {
+                    cum[i] = min(end, loop.s + (cum[i] - loop.s) * (end - loop.s) / measured)
+                }
+            }
         }
         self.cum = cum
+    }
+
+    /// Where the loop holding distance `s` begins and ends.
+    func loopSpan(at s: Double) -> ClosedRange<Double> {
+        let n = loops.lastIndex { $0.s <= s } ?? 0
+        return loops[n].s...(n + 1 < loops.count ? loops[n + 1].s : maze.length)
     }
 
     /// Index of the last point at or before distance `s`.
@@ -85,6 +128,13 @@ final class PreparedMaze {
         let last = index(at: b)
         var i = index(at: a) + 1
         while i <= last {
+            if starts.contains(i) {
+                // `b` is where a loop ends: the next one is not part of this.
+                if cum[i] >= b { return }
+                path.move(to: CGPoint(x: p[i * 2], y: p[i * 2 + 1]), transform: place)
+                i += 1
+                continue
+            }
             path.addLine(to: CGPoint(x: p[i * 2], y: p[i * 2 + 1]), transform: place)
             i += 1
         }
