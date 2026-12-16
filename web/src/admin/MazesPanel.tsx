@@ -19,8 +19,8 @@ interface Outcome {
 
 const minutes = (maze: AdminMaze) => {
   // Three dots, eight seconds apart, at fourteen tube-widths a second.
-  const seconds = maze.length / (14 * maze.tubeWidth) + 16
-  return `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`
+  const seconds = Math.round(maze.length / (14 * maze.tubeWidth) + 16)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
@@ -64,7 +64,7 @@ export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
       <button type="button" className="maze-name" onClick={() => onPreview(maze.id)}>
         <strong>{maze.title}</strong>
         <span>
-          {maze.closed ? 'loop' : 'path'} · {minutes(maze)} walk
+          {maze.loopCount > 1 ? `${maze.loopCount} loops` : maze.closed ? 'loop' : 'path'} · {minutes(maze)} walk
         </span>
       </button>
       {maze.status === 'draft' ? (
@@ -119,7 +119,7 @@ export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
       <button type="button" className="primary upload" onClick={() => picker.current?.click()}>
         Add mazes
       </button>
-      <p className="hint">TubeTiles SVG exports, single path. They arrive as drafts.</p>
+      <p className="hint">TubeTiles SVG exports. They arrive as drafts.</p>
 
       {outcomes.length > 0 && (
         <ul className="outcomes">

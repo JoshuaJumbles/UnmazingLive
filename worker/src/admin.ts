@@ -1,4 +1,4 @@
-import { IngestError, ingestSvg, type MazeSummary } from '@unmazing-live/shared';
+import { IngestError, ingestSvg, loopsOf, type MazeSummary } from '@unmazing-live/shared';
 import { forgetCatalog, type SummaryRow, summaryOf } from './catalog';
 import type { Env } from './channelDurableObject';
 import { handleAdminSchemes } from './schemes';
@@ -26,22 +26,30 @@ import { handleAdminSchemes } from './schemes';
 export interface AdminMaze extends MazeSummary {
   status: 'draft' | 'published';
   createdAt: number;
+  /** How many separate loops (or paths) it is made of. */
+  loopCount: number;
 }
 
 interface AdminRow extends SummaryRow {
   status: 'draft' | 'published';
   created_at: number;
+  loop_count: number;
 }
 
 /** D1 will not store a value over 2 MB; stay clear of it. */
 const MAX_BYTES = 1_900_000;
-const COLUMNS = 'id, title, width, height, tube_width, length, closed, status, created_at';
+const COLUMNS = 'id, title, width, height, tube_width, length, closed, status, created_at, loop_count';
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
 const fail = (status: number, error: string) => json({ error }, status);
 
-const entryOf = (row: AdminRow): AdminMaze => ({ ...summaryOf(row), status: row.status, createdAt: row.created_at });
+const entryOf = (row: AdminRow): AdminMaze => ({
+  ...summaryOf(row),
+  status: row.status,
+  createdAt: row.created_at,
+  loopCount: row.loop_count,
+});
 
 /** "Maze 73.svg" → "maze-73": the id a maze is known by everywhere. */
 export function mazeIdFrom(name: string): string | null {
@@ -155,15 +163,27 @@ async function upload(request: Request, db: D1Database, url: URL): Promise<Respo
   // published maze should not take it off air.
   const row = await db
     .prepare(
-      `INSERT INTO mazes (id, title, status, width, height, tube_width, length, closed, record, source, created_at)
-       VALUES (?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+      `INSERT INTO mazes (id, title, status, width, height, tube_width, length, closed, record, source, created_at, loop_count)
+       VALUES (?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
        ON CONFLICT (id) DO UPDATE SET
          title = excluded.title, width = excluded.width, height = excluded.height,
          tube_width = excluded.tube_width, length = excluded.length, closed = excluded.closed,
-         record = excluded.record, source = excluded.source
+         record = excluded.record, source = excluded.source, loop_count = excluded.loop_count
        RETURNING ${COLUMNS}`,
     )
-    .bind(id, maze.title, maze.width, maze.height, maze.tubeWidth, maze.length, maze.closed ? 1 : 0, record, source, Date.now())
+    .bind(
+      id,
+      maze.title,
+      maze.width,
+      maze.height,
+      maze.tubeWidth,
+      maze.length,
+      maze.closed ? 1 : 0,
+      record,
+      source,
+      Date.now(),
+      loopsOf(maze).length,
+    )
     .first<AdminRow>();
   forgetCatalog();
   return json({ maze: entryOf(row!) }, existing ? 200 : 201);
