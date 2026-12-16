@@ -66,6 +66,9 @@ export default function AdminApp() {
       <PreviewPanel
         maze={shown}
         onClose={() => setPreviewing(null)}
+        onRename={async (title) => {
+          if (await attempt(() => api.rename(shown.id, title))) await refresh()
+        }}
         onSetPublished={async (published) => {
           if (await attempt(() => api.setPublished(shown.id, published))) await refresh()
         }}

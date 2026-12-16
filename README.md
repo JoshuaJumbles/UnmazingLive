@@ -57,12 +57,17 @@ when the maze is ingested: the record stores the loops end to end.
 ```
 GET    /admin/mazes                 every maze, drafts included
 POST   /admin/mazes?name=Maze 73    upload an SVG (the body) as a draft; &replace=1 to overwrite
+PUT    /admin/mazes/:id/title       rename it (the body is the new title; the id stays)
 GET    /admin/mazes/:id.json        its record, whatever its status
 GET    /admin/mazes/:id/source      the SVG it was made from
 POST   /admin/mazes/:id/publish     into the live playlist
 POST   /admin/mazes/:id/unpublish   back to a draft
 DELETE /admin/mazes/:id             gone for good
 ```
+
+An upload is named after its file. When that says nothing ("Image",
+"TubeTiles maze"), it takes the name TubeTiles wrote inside the file, which
+a maze saved there has; failing that it becomes "Untitled 1" and so on.
 
 Colour schemes are stored the same way (`GET /schemes` lists the published
 ones, colours and all). Channels rotate through whatever is published, and

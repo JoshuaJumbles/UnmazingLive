@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { IngestError, ingestSvg, loopsOf, overPieces, parseScheme, SchemeError, schemeProblems, SCHEMES, type Maze } from '@unmazing-live/shared';
-import { isAdmin, mazeIdFrom } from './admin';
+import { isAdmin, mazeIdFrom, nameFrom, untitledName } from './admin';
 import { presetFor } from './presets';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../mazes');
@@ -96,6 +96,22 @@ describe('maze ids', () => {
     expect(mazeIdFrom('Maze 73.svg')).toBe('maze-73');
     expect(mazeIdFrom('  Spiral (v2) FINAL.SVG')).toBe('spiral-v2-final');
     expect(mazeIdFrom('***')).toBeNull();
+  });
+
+  it('fall back to the name inside the file when the file name says nothing', () => {
+    const titled = '<svg><title>Fish &amp; chips</title></svg>';
+    expect(nameFrom('Maze 73.svg', titled)).toBe('Maze 73');
+    for (const generic of ['Image', 'image.svg', 'Image 2', 'TubeTiles maze.svg', 'TubeTiles maze 3.svg', 'Untitled (1).svg', '', null]) {
+      expect(nameFrom(generic, titled)).toBe('Fish & chips');
+      expect(nameFrom(generic, '<svg></svg>')).toBeNull();
+    }
+    expect(nameFrom('Image', '<svg><title>Maze 12</title></svg>')).toBe('Maze 12');
+    expect(nameFrom('Imaginary.svg', titled)).toBe('Imaginary');
+  });
+
+  it('number the mazes nobody named', () => {
+    expect(untitledName([])).toBe('Untitled 1');
+    expect(untitledName(['untitled-1', 'untitled-3'])).toBe('Untitled 2');
   });
 });
 
