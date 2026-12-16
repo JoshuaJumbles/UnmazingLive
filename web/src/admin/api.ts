@@ -57,6 +57,10 @@ export const api = {
     const res = await call(`/admin/mazes?${query}`, { method: 'POST', body: await file.text() })
     return ((await res.json()) as { maze: AdminMaze }).maze
   },
+  rename: async (id: string, title: string) => {
+    const res = await call(`/admin/mazes/${id}/title`, { method: 'PUT', body: title })
+    return ((await res.json()) as { maze: AdminMaze }).maze
+  },
   setPublished: async (id: string, published: boolean) => {
     const res = await call(`/admin/mazes/${id}/${published ? 'publish' : 'unpublish'}`, { method: 'POST' })
     return ((await res.json()) as { maze: AdminMaze }).maze

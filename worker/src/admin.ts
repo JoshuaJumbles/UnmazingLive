@@ -1,4 +1,4 @@
-import { IngestError, ingestSvg, loopsOf, type MazeSummary } from '@unmazing-live/shared';
+import { IngestError, ingestSvg, loopsOf, type Maze, type MazeSummary } from '@unmazing-live/shared';
 import { forgetCatalog, type SummaryRow, summaryOf } from './catalog';
 import type { Env } from './channelDurableObject';
 import { handleAdminSchemes } from './schemes';
@@ -11,6 +11,7 @@ import { handleAdminSchemes } from './schemes';
  *   GET    /admin/mazes                 every maze, drafts included
  *   POST   /admin/mazes?name=Maze 73    upload an SVG (the body) as a draft;
  *                                       &replace=1 to overwrite the same name
+ *   PUT    /admin/mazes/:id/title       rename it (the body is the new title)
  *   GET    /admin/mazes/:id.json        its record, whatever its status
  *   GET    /admin/mazes/:id/source      the SVG it was made from
  *   POST   /admin/mazes/:id/publish     into the live playlist
@@ -38,6 +39,7 @@ interface AdminRow extends SummaryRow {
 
 /** D1 will not store a value over 2 MB; stay clear of it. */
 const MAX_BYTES = 1_900_000;
+const MAX_TITLE = 60;
 const COLUMNS = 'id, title, width, height, tube_width, length, closed, status, created_at, loop_count';
 
 const json = (body: unknown, status = 200) =>
@@ -60,6 +62,40 @@ export function mazeIdFrom(name: string): string | null {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
   return id || null;
+}
+
+/** Names that say nothing about the maze: what a phone's share sheet and
+ * TubeTiles call a file when nobody has named it. */
+const GENERIC = /^(image|photo|file|document|drawing|untitled|svg|(tubetiles )?maze)([ _-]*\(?\d+\)?)?$/i;
+/** TubeTiles numbers the mazes saved in it, so these are real names. */
+const NUMBERED = /^maze \d+$/i;
+const isGeneric = (name: string) => !name || (GENERIC.test(name) && !NUMBERED.test(name));
+
+const unescapeXml = (text: string) =>
+  text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&(apos|#39);/g, "'")
+    .replace(/&amp;/g, '&');
+
+/**
+ * What to call an upload: its file's name; if that says nothing, the name
+ * TubeTiles wrote inside; if the maze was never named, null.
+ */
+export function nameFrom(fileName: string | null, source: string): string | null {
+  const given = (fileName ?? '').replace(/\.svg$/i, '').trim();
+  if (!isGeneric(given)) return given;
+  const inside = unescapeXml(source.match(/<title>([^<]*)<\/title>/)?.[1] ?? '').trim();
+  return isGeneric(inside) ? null : inside;
+}
+
+/** The first "Untitled N" whose id is not in use. */
+export function untitledName(taken: Iterable<string>): string {
+  const ids = new Set(taken);
+  let n = 1;
+  while (ids.has(`untitled-${n}`)) n++;
+  return `Untitled ${n}`;
 }
 
 /** Whether a request carries the admin token. Never true when none is set. */
@@ -91,7 +127,7 @@ export async function handleAdmin(request: Request, env: Env, url: URL): Promise
 
   if (url.pathname === '/admin/mazes' && method === 'POST') return upload(request, db, url);
 
-  const [, id, action] = url.pathname.match(/^\/admin\/mazes\/([a-z0-9-]+?)(\.json|\/source|\/publish|\/unpublish)?$/) ?? [];
+  const [, id, action] = url.pathname.match(/^\/admin\/mazes\/([a-z0-9-]+?)(\.json|\/source|\/title|\/publish|\/unpublish)?$/) ?? [];
   if (!id) return fail(404, 'not found');
 
   if (action === '.json' && method === 'GET') {
@@ -108,6 +144,23 @@ export async function handleAdmin(request: Request, env: Env, url: URL): Promise
     return new Response(row.source, {
       headers: { 'Content-Type': 'image/svg+xml', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' },
     });
+  }
+
+  if (action === '/title' && method === 'PUT') {
+    const title = (await request.text()).trim();
+    if (!title) return fail(400, 'The maze needs a name.');
+    if (title.length > MAX_TITLE) return fail(400, `A name can be at most ${MAX_TITLE} characters.`);
+    const stored = await db.prepare('SELECT record FROM mazes WHERE id = ?').bind(id).first<{ record: string }>();
+    if (!stored) return fail(404, 'no such maze');
+    // Only the title: the id is the maze's address, and stays.
+    const record = JSON.stringify({ ...(JSON.parse(stored.record) as Maze), title });
+    const row = await db
+      .prepare(`UPDATE mazes SET title = ?, record = ? WHERE id = ? RETURNING ${COLUMNS}`)
+      .bind(title, record, id)
+      .first<AdminRow>();
+    if (!row) return fail(404, 'no such maze');
+    forgetCatalog();
+    return json({ maze: entryOf(row) });
   }
 
   if ((action === '/publish' || action === '/unpublish') && method === 'POST') {
@@ -135,9 +188,11 @@ async function upload(request: Request, db: D1Database, url: URL): Promise<Respo
   const source = await request.text();
   if (source.length > MAX_BYTES) return fail(413, 'That file is too large.');
 
-  // Named by the caller (usually the file's name), else by the export's own title.
-  const given = url.searchParams.get('name')?.replace(/\.svg$/i, '').trim();
-  const name = given || source.match(/<title>([^<]*)<\/title>/)?.[1] || '';
+  let name = nameFrom(url.searchParams.get('name'), source);
+  if (!name) {
+    const { results } = await db.prepare(`SELECT id FROM mazes WHERE id LIKE 'untitled-%'`).all<{ id: string }>();
+    name = untitledName(results.map((row) => row.id));
+  }
   const id = mazeIdFrom(name);
   if (!id) return fail(400, 'The maze needs a name.');
 
@@ -145,8 +200,7 @@ async function upload(request: Request, db: D1Database, url: URL): Promise<Respo
   let maze;
   try {
     maze = ingestSvg(source, id);
-    // A name given on upload is the maze's title too.
-    if (given) maze.title = given;
+    maze.title = name;
     record = JSON.stringify(maze);
   } catch (error) {
     if (error instanceof IngestError) return fail(422, error.message);
@@ -156,7 +210,7 @@ async function upload(request: Request, db: D1Database, url: URL): Promise<Respo
 
   const existing = await db.prepare('SELECT status FROM mazes WHERE id = ?').bind(id).first<{ status: string }>();
   if (existing && url.searchParams.get('replace') !== '1') {
-    return fail(409, `There is already a maze called ${id}.`);
+    return fail(409, `There is already a maze called ${name}.`);
   }
 
   // A replacement keeps its place in the order and its status: fixing a

@@ -34,8 +34,8 @@ export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
   async function send(outcome: Outcome, replace: boolean) {
     update(outcome.key, { state: 'sending', detail: undefined })
     try {
-      await api.upload(outcome.file, replace)
-      update(outcome.key, { state: replace ? 'replaced' : 'added' })
+      const maze = await api.upload(outcome.file, replace)
+      update(outcome.key, { state: replace ? 'replaced' : 'added', detail: maze.title })
       await refresh()
     } catch (error) {
       if (error instanceof Unauthorized) return void attempt(() => Promise.reject(error))
@@ -128,7 +128,7 @@ export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
               <span className="outcome-name">{outcome.name}</span>
               <span className="outcome-state">
                 {outcome.state === 'sending' && 'Sending…'}
-                {outcome.state === 'added' && 'Added as a draft'}
+                {outcome.state === 'added' && `Added as a draft: ${outcome.detail}`}
                 {outcome.state === 'replaced' && 'Replaced'}
                 {(outcome.state === 'taken' || outcome.state === 'refused') && outcome.detail}
               </span>

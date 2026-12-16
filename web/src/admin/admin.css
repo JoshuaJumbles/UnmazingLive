@@ -283,7 +283,9 @@
   color: #d6d6dc;
 }
 
-.preview-title {
+.preview-bar .preview-title {
+  background: none;
+  border-color: transparent;
   flex: 1;
   min-width: 0;
   overflow: hidden;
