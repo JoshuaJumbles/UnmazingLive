@@ -27,4 +27,5 @@ arithmetic, so the two stay in step.
 A style has to be drawn once here and once in `web/`. A walk in a style
 this build does not know plays in the default one.
 
-`-channel debug` as a launch argument watches a test channel.
+`-channel debug` as a launch argument watches a test channel, and
+`-api http://localhost:8789` (debug builds) a local worker.

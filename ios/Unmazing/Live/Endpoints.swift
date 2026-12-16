@@ -1,7 +1,14 @@
 import Foundation
 
 enum Endpoints {
-    static let api = URL(string: "https://api.unmazing.live")!
+    /// `-api http://localhost:8789` as a launch argument points a
+    /// development run at a local worker.
+    static let api: URL = {
+        #if DEBUG
+        if let local = UserDefaults.standard.string(forKey: "api").flatMap(URL.init(string:)) { return local }
+        #endif
+        return URL(string: "https://api.unmazing.live")!
+    }()
 
     /// The channel to watch. `-channel debug` as a launch argument (set in
     /// the Xcode scheme) points a development run at a test channel.
@@ -15,7 +22,7 @@ enum Endpoints {
 
     static func socket(_ id: String) -> URL {
         var parts = URLComponents(url: channel(id, "ws"), resolvingAgainstBaseURL: false)!
-        parts.scheme = "wss"
+        parts.scheme = parts.scheme == "http" ? "ws" : "wss"
         return parts.url!
     }
 
