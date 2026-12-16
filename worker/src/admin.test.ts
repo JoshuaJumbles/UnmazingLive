@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { IngestError, ingestSvg, parseScheme, SchemeError, schemeProblems, SCHEMES } from '@unmazing-live/shared';
+import { IngestError, ingestSvg, loopsOf, overPieces, parseScheme, SchemeError, schemeProblems, SCHEMES, type Maze } from '@unmazing-live/shared';
 import { isAdmin, mazeIdFrom } from './admin';
 import { presetFor } from './presets';
 
@@ -23,11 +23,71 @@ describe('ingest', () => {
 
   it('says what is wrong with a file it cannot use', () => {
     expect(() => ingestSvg('<svg></svg>', 'x')).toThrow(IngestError);
-    const two = read('source/maze-37.svg').replace(
-      /(<g id="tubes"[^>]*>)/,
-      '$1\n    <path d="M0 0 L1 1"/>',
+    const none = read('source/maze-37.svg').replace(/(<g id="tubes"[^>]*>)[\s\S]*?\n  <\/g>/, '$1\n  </g>');
+    expect(() => ingestSvg(none, 'x')).toThrow(/no path/);
+  });
+});
+
+describe('mazes with several loops', () => {
+  /** An export of square loops, each given as [centre x, centre y, side], in a 200 × 200 maze. */
+  const squares = (...loops: [number, number, number][]) =>
+    ingestSvg(
+      `<svg viewBox="0 0 200 200">
+  <g id="walls" stroke-width="6">
+  </g>
+  <g id="tubes" stroke-width="4">
+${loops
+  .map(([x, y, side]) => {
+    const h = side / 2;
+    return `    <path d="M${x - h} ${y - h} L${x + h} ${y - h} L${x + h} ${y + h} L${x - h} ${y + h} Z"/>`;
+  })
+  .join('\n')}
+  </g>
+</svg>`,
+      'x',
     );
-    expect(() => ingestSvg(two, 'x')).toThrow(/single path; this one has 2/);
+  /** The middle of each loop, in walking order. */
+  const middles = (maze: Maze) =>
+    loopsOf(maze).map(({ start }) => {
+      const [x0, y0, , , x1, y1] = maze.points.slice(start * 2);
+      return [(x0 + x1) / 2, (y0 + y1) / 2];
+    });
+
+  it('go from smallest to largest', () => {
+    expect(loopsOf(squares([100, 100, 90], [40, 40, 10], [150, 150, 30])).map(({ length }) => length)).toEqual([40, 120, 360]);
+  });
+
+  it('sweep clockwise from the top when they are the same size', () => {
+    const [top, right, bottom, left] = [[100, 30], [170, 100], [100, 170], [30, 100]];
+    const maze = squares([30, 100, 20], [100, 170, 20], [100, 30, 20], [170, 100, 20]);
+    expect(middles(maze)).toEqual([top, right, bottom, left]);
+  });
+
+  it('treat a hair left of straight up as straight up', () => {
+    expect(middles(squares([170, 100, 20], [99.9, 30, 20]))[0]).toEqual([99.9, 30]);
+  });
+
+  it('put a centred loop first, and go outwards in one direction', () => {
+    const maze = squares([100, 20, 20], [100, 60, 20], [100, 100, 20]);
+    expect(middles(maze)).toEqual([[100, 100], [100, 60], [100, 20]]);
+  });
+
+  it('are stored end to end, and their crossings stay within a loop', () => {
+    for (const id of ['maze-48', 'maze-110']) {
+      const maze = JSON.parse(read(`records/${id}.json`)) as Maze;
+      const loops = loopsOf(maze);
+      expect(loops.length).toBeGreaterThan(1);
+      loops.forEach((loop, i) => {
+        const next = loops[i + 1] ?? { s: maze.length, start: maze.points.length / 2 };
+        expect(loop.s + loop.length).toBeCloseTo(next.s, 6);
+        expect(loop.start + loop.count).toBe(next.start);
+      });
+      for (const [a, b] of overPieces(maze)) {
+        const within = loops.some(({ s, length }) => a >= s - 0.02 && b <= s + length + 0.02);
+        expect(within).toBe(true);
+        expect(b - a).toBeLessThan(maze.tubeWidth * 10);
+      }
+    }
   });
 });
 

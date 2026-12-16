@@ -99,8 +99,7 @@ export class MazePainter {
     if (this.extendTrails(walkers) || stale) this.drawRooms(walkers);
 
     const travelling = walkers.map((s, k) => ({ s, k })).filter(({ s }) => s > 0 && s < L);
-    const isOver = (s: number) =>
-      maze.crossings.some(([c0, c1]) => (s >= c0 && s <= c1) || (c1 > L && s <= c1 - L));
+    const isOver = (s: number) => this.p.over.some(([a, b]) => s >= a && s <= b);
     this.drawDots(this.dotsUnderCtx, travelling.filter(({ s }) => !isOver(s)), view);
     this.drawDots(this.dotsOverCtx, travelling.filter(({ s }) => isOver(s)), view);
   }
@@ -116,15 +115,6 @@ export class MazePainter {
     ctx.translate(this.offsetX, this.offsetY);
     ctx.scale(this.scale, this.scale);
     ctx.lineJoin = 'round';
-  }
-
-  /** Each over-strand as one or two [a, b] stretches — two when a closed
-   * walk's strand straddles the seam where the walk starts. */
-  private overPieces(): [number, number][] {
-    const L = this.p.maze.length;
-    return this.p.maze.crossings.flatMap(([c0, c1]): [number, number][] =>
-      c1 > L ? [[c0, L], [0, c1 - L]] : [[c0, c1]],
-    );
   }
 
   /** Repaints the layers as the unworked maze. */
@@ -173,7 +163,7 @@ export class MazePainter {
     const o = this.overCtx;
     this.place(o, view);
     o.lineCap = 'butt';
-    for (const [a, b] of this.overPieces()) {
+    for (const [a, b] of p.over) {
       o.beginPath();
       traceRange(o, p, a, b);
       o.strokeStyle = style.backing(this.scheme);
@@ -205,7 +195,7 @@ export class MazePainter {
     const o = this.overCtx;
     // Start each new stretch a little behind the last so no seam shows.
     const overlap = maze.tubeWidth * 0.5;
-    let pieces: [number, number][] | null = null;
+    let extended = false;
 
     // In order, so a later dot's colour lands on top of an earlier one's.
     for (let k = 0; k < walkers.length; k++) {
@@ -230,8 +220,7 @@ export class MazePainter {
 
       o.lineWidth = this.lineWidth;
       o.strokeStyle = this.scheme.trail[k];
-      pieces ??= this.overPieces();
-      for (const [a, b] of pieces) {
+      for (const [a, b] of p.over) {
         const start = Math.max(a, from);
         const end = Math.min(b, to);
         if (end <= start) continue;
@@ -241,8 +230,9 @@ export class MazePainter {
       }
 
       this.painted[k] = to;
+      extended = true;
     }
-    return pieces !== null;
+    return extended;
   }
 
   /** Rooms sit on top of the path and take the colour of the trail that has

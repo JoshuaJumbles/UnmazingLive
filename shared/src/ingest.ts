@@ -1,9 +1,11 @@
-import type { Maze } from './maze.ts';
+import { orderLoops } from './loopOrder.ts';
+import type { Maze, MazeLoop } from './maze.ts';
 
 /**
  * Turns a TubeTiles SVG export into the maze record every renderer draws
  * from. A record is deliberately renderer-agnostic: the walk is one
- * flattened polyline, and everything positioned along it (crossings,
+ * flattened polyline (several loops run end to end, in the order
+ * loopOrder.ts puts them), and everything positioned along it (crossings,
  * rooms) is an arc-length distance `s` from the start of that polyline.
  *
  * Pure text in, record out: it runs in the worker when a maze is
@@ -15,6 +17,8 @@ export class IngestError extends Error {}
 
 type Point = [number, number];
 type Pass = { s: number; dist: number };
+/** One path of the export, measured on its own from its own start. */
+type Path = { pts: Point[]; closed: boolean; cum: Float64Array; total: number };
 
 /** Max distance (maze units) a flattened curve may stray from the true bezier. */
 const FLATNESS = 0.05;
@@ -150,7 +154,7 @@ function passesNear(pts: Point[], cum: Float64Array, x: number, y: number, maxDi
  * over strand as a short polyline; both of its ends are on the path, and the
  * right pair of passes is the one whose separation matches its length.
  */
-function locateCrossing(pts: Point[], cum: Float64Array, total: number, closed: boolean, poly: Point[]): [number, number] | null {
+function locateCrossing({ pts, cum, total, closed }: Path, poly: Point[]): { s0: number; s1: number; error: number } | null {
   if (poly.length < 2) return null;
   const last = poly[poly.length - 1];
   const length = cumulative(poly)[poly.length - 1];
@@ -171,8 +175,7 @@ function locateCrossing(pts: Point[], cum: Float64Array, total: number, closed: 
       if (!best || error < best.error) best = { s0: lo, s1: hi, error };
     }
   }
-  if (!best || best.error > 1.5) return null;
-  return [round2(best.s0), round2(best.s1)];
+  return best && best.error <= 1.5 ? best : null;
 }
 
 // ----------------------------------------------------------------- ingest
@@ -192,14 +195,38 @@ export function ingestSvg(svg: string, id: string): Maze {
   const walls = group(svg, 'walls');
   if (!tubes || !walls) throw new IngestError('This does not look like a TubeTiles export: it has no tubes or walls layer.');
   const tubePaths = [...tubes.body.matchAll(/<path[^>]* d="([^"]*)"/g)];
-  if (tubePaths.length !== 1) {
-    throw new IngestError(`A maze must be a single path; this one has ${tubePaths.length}.`);
-  }
+  if (!tubePaths.length) throw new IngestError('This export has no path in it.');
+  const tubeWidth = Number(attr(tubes.attrs, 'stroke-width'));
 
-  const { pts, closed } = flatten(tubePaths[0][1]);
-  if (pts.length < 2) throw new IngestError('The path is empty.');
-  const cum = cumulative(pts);
-  const total = cum[pts.length - 1];
+  const boundsGroup = group(svg, 'bounds');
+  const rect = boundsGroup?.body.match(/<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"/);
+  // The cells layer is clipped to the maze bounds; fall back to that clip
+  // rect for exports that have no drawn bounds layer.
+  const clip = svg.match(/<clipPath id="bounds-clip">\s*<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"/);
+  const boundsRect = rect ?? clip;
+  const centre: Point = boundsRect
+    ? [Number(boundsRect[1]) + Number(boundsRect[3]) / 2, Number(boundsRect[2]) + Number(boundsRect[4]) / 2]
+    : [width / 2, height / 2];
+
+  const paths = orderLoops(
+    tubePaths.map((m): Path => {
+      const { pts, closed } = flatten(m[1]);
+      if (pts.length < 2) throw new IngestError('The path is empty.');
+      const cum = cumulative(pts);
+      return { pts, closed, cum, total: cum[pts.length - 1] };
+    }),
+    centre,
+    tubeWidth,
+  );
+  const loops: MazeLoop[] = [];
+  let start = 0;
+  let total = 0;
+  for (const path of paths) {
+    const length = round2(path.total);
+    loops.push({ start, count: path.pts.length, s: total, length, closed: path.closed });
+    start += path.pts.length;
+    total = round2(total + length);
+  }
 
   const crossingsGroup = group(svg, 'crossings');
   const crossings: [number, number][] = [];
@@ -207,8 +234,17 @@ export function ingestSvg(svg: string, id: string): Maze {
   if (crossingsGroup) {
     // Each crossing is a <g> holding the same polyline twice (wall, tube).
     for (const g of crossingsGroup.body.matchAll(/<g>\s*<path[^>]* d="([^"]*)"/g)) {
-      const located = locateCrossing(pts, cum, total, closed, flatten(g[1]).pts);
-      if (located) crossings.push(located);
+      const poly = flatten(g[1]).pts;
+      // The strand belongs to whichever loop it fits best.
+      let best: { s0: number; s1: number; error: number } | null = null;
+      paths.forEach((path, i) => {
+        const found = locateCrossing(path, poly);
+        if (found && (!best || found.error < best.error)) {
+          best = { s0: loops[i].s + found.s0, s1: loops[i].s + found.s1, error: found.error };
+        }
+      });
+      const located = best as { s0: number; s1: number } | null;
+      if (located) crossings.push([round2(located.s0), round2(located.s1)]);
       else unmatched++;
     }
   }
@@ -228,7 +264,9 @@ export function ingestSvg(svg: string, id: string): Maze {
     const rOuter = Math.max(...radii);
     const r = Math.min(...radii);
     // When the walk reaches a room: the nearest pass through its centre.
-    const pass = passesNear(pts, cum, x, y, r).sort((a, b) => a.dist - b.dist)[0];
+    const pass = paths
+      .flatMap((path, i) => passesNear(path.pts, path.cum, x, y, r).map(({ s, dist }) => ({ s: loops[i].s + s, dist })))
+      .sort((a, b) => a.dist - b.dist)[0];
     return { x, y, r, rOuter, s: pass ? round2(pass.s) : null };
   });
 
@@ -237,23 +275,17 @@ export function ingestSvg(svg: string, id: string): Maze {
     m[1].trim().split(/\s+/).map(Number),
   );
 
-  const boundsGroup = group(svg, 'bounds');
-  const rect = boundsGroup?.body.match(/<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"/);
-  // The cells layer is clipped to the maze bounds; fall back to that clip
-  // rect for exports that have no drawn bounds layer.
-  const clip = svg.match(/<clipPath id="bounds-clip">\s*<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"/);
-  const boundsRect = rect ?? clip;
-
   const maze: Maze = {
     id,
     title,
     width,
     height,
     wallWidth: Number(attr(walls.attrs, 'stroke-width')),
-    tubeWidth: Number(attr(tubes.attrs, 'stroke-width')),
-    closed,
-    length: round2(total),
-    points: pts.flatMap(([x, y]) => [round2(x), round2(y)]),
+    tubeWidth,
+    closed: paths.every((path) => path.closed),
+    length: total,
+    points: paths.flatMap(({ pts }) => pts.flatMap(([x, y]) => [round2(x), round2(y)])),
+    ...(loops.length > 1 ? { loops } : {}),
     crossings,
     rooms,
     bounds: boundsRect

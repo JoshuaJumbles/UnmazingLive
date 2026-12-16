@@ -3,9 +3,9 @@
 A perpetually-running display of labyrinthine paths being walked, one maze at
 a time — live, the same for every viewer at once. [unmazing.live](https://unmazing.live)
 
-The mazes are single-path (unicursal) pieces exported as SVG from TubeTiles.
-There is nothing to solve; each one is simply walked, then the channel moves
-on to the next maze in a shuffled playlist, forever.
+The mazes are exported as SVG from TubeTiles. Each is a single path with
+nothing to solve, or a set of separate loops; it is simply walked, then the
+channel moves on to the next maze in a shuffled playlist, forever.
 
 ## Workspaces
 
@@ -44,10 +44,15 @@ GET /mazes              the published mazes (summaries)
 GET /mazes/:id.json     one full record
 ```
 
-New mazes arrive through the admin API as TubeTiles SVG exports (single
-path only). An upload is ingested on the server (`shared/src/ingest.ts`)
+New mazes arrive through the admin API as TubeTiles SVG exports. An upload is ingested on the server (`shared/src/ingest.ts`)
 and stored as a draft; publishing puts it in the live playlist within
 about fifteen seconds.
+
+A maze with several loops is walked one loop after another, smallest first;
+loops of the same size go in a clockwise sweep from the top of the maze
+(`shared/src/loopOrder.ts`). Each dot moves straight on to the next loop, so
+to the channel it is still one walk with one length. The order is settled
+when the maze is ingested: the record stores the loops end to end.
 
 ```
 GET    /admin/mazes                 every maze, drafts included

@@ -5,6 +5,8 @@ import { API_ORIGIN } from '../lib/config'
 export interface AdminMaze extends MazeSummary {
   status: 'draft' | 'published'
   createdAt: number
+  /** How many separate loops (or paths) it is made of. */
+  loopCount: number
 }
 
 /** A colour scheme as the admin API lists it: see worker/src/schemes.ts. */

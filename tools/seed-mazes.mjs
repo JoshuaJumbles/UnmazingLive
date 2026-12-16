@@ -46,9 +46,9 @@ files.forEach((file, index) => {
   const maze = JSON.parse(text);
   statements.push(`DELETE FROM mazes WHERE id = ${quote(maze.id)};`);
   statements.push(
-    `INSERT INTO mazes (id, title, status, width, height, tube_width, length, closed, record, created_at) VALUES (` +
+    `INSERT INTO mazes (id, title, status, width, height, tube_width, length, closed, loop_count, record, created_at) VALUES (` +
       `${quote(maze.id)}, ${quote(maze.title)}, 'published', ${maze.width}, ${maze.height}, ${maze.tubeWidth}, ` +
-      `${maze.length}, ${maze.closed ? 1 : 0}, '', ${1_700_000_000_000 + index});`,
+      `${maze.length}, ${maze.closed ? 1 : 0}, ${maze.loops?.length ?? 1}, '', ${1_700_000_000_000 + index});`,
   );
   for (let at = 0; at < text.length; at += CHUNK) {
     statements.push(`UPDATE mazes SET record = record || ${quote(text.slice(at, at + CHUNK))} WHERE id = ${quote(maze.id)};`);

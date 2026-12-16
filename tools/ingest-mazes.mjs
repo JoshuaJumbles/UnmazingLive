@@ -23,7 +23,7 @@ for (const file of files) {
   const maze = ingestSvg(readFileSync(join(SOURCE_DIR, file), 'utf8'), file.replace(/\.svg$/, ''));
   writeFileSync(join(OUT_DIR, `${maze.id}.json`), JSON.stringify(maze));
   console.log(
-    `${maze.id.padEnd(9)} ${maze.closed ? 'loop' : 'path'}  length ${String(Math.round(maze.length)).padStart(6)}` +
+    `${maze.id.padEnd(9)} ${maze.loops ? `${maze.loops.length} loops` : maze.closed ? 'loop' : 'path'}  length ${String(Math.round(maze.length)).padStart(6)}` +
       `  ${String(maze.points.length / 2).padStart(5)} pts  ${String(maze.crossings.length).padStart(3)} crossings  ${maze.rooms.length} rooms`,
   );
 }
