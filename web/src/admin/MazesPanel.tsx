@@ -52,9 +52,15 @@ export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
       file,
     }))
     setOutcomes((all) => [...chosen, ...all])
-    // One at a time, so a batch from the phone cannot swamp the server.
-    void chosen.reduce((before, outcome) => before.then(() => send(outcome, false)), Promise.resolve())
+    void sendAll(chosen, false)
   }
+
+  /** One at a time, so a batch from the phone cannot swamp the server. */
+  async function sendAll(batch: Outcome[], replace: boolean) {
+    for (const outcome of batch) await send(outcome, replace)
+  }
+
+  const taken = outcomes.filter(({ state }) => state === 'taken')
 
   const drafts = mazes?.filter((maze) => maze.status === 'draft') ?? []
   const published = mazes?.filter((maze) => maze.status === 'published') ?? []
@@ -121,6 +127,16 @@ export function MazesPanel({ mazes, attempt, refresh, onPreview }: Props) {
       </button>
       <p className="hint">TubeTiles SVG exports. They arrive as drafts.</p>
 
+      {taken.length > 1 && (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(`Replace ${taken.length} mazes with the files you chose?`)) void sendAll(taken, true)
+          }}
+        >
+          Replace all {taken.length}
+        </button>
+      )}
       {outcomes.length > 0 && (
         <ul className="outcomes">
           {outcomes.map((outcome) => (

@@ -14,6 +14,11 @@ import UIKit
 ///     over       the strands that pass over another part of the path
 ///     dotsOver   dots on those strands
 ///
+/// Newer mazes say which strand each crossing passes over, and their over
+/// strands are cut to it (see Maze.unders). There the whole path is drawn in
+/// `under`, and `over` holds one small piece per crossing: a strand can be on
+/// top at one while still beneath at the next.
+///
 /// The same picture as web/src/render/drawMaze.ts, which paints trails
 /// onto canvases instead.
 final class MazeLayers {
@@ -34,10 +39,32 @@ final class MazeLayers {
         var passed = -1
     }
 
+    /// One crossing's redrawn piece, in a maze that says what it is cut to.
+    private struct Piece {
+        let over: [ClosedRange<Double>]
+        let under: [ClosedRange<Double>]
+        /// Holds everything below, so a piece stays in its place in the order.
+        let group: CALayer
+        /// The area it covers, walls and all.
+        let area: CGPath
+        /// The area its line may be drawn in.
+        let cut: CGPath
+        let line: CAShapeLayer
+        /// How many dots had fully passed when the colour was last set.
+        var passed = -1
+        /// The part-way trail of each dot now on it.
+        var partials: [Int: CAShapeLayer] = [:]
+    }
+
     private let prepared: PreparedMaze
     private let scheme: ColorScheme
     private let lineWidth: CGFloat
     private var stretches: [Stretch] = []
+    private var pieces: [Piece] = []
+    /// What each dot sits in when there are pieces, to be cut away by them.
+    private var holders: [CALayer] = []
+    /// The pieces each dot is currently cut away by.
+    private var covered: [[Int]] = []
     private var partials: [CAShapeLayer] = []
     private var partialLights: [CAShapeLayer] = []
     /// Which stretch each dot's part-way layer currently traces.
@@ -83,7 +110,10 @@ final class MazeLayers {
             under.addSublayer(stroke(full, scheme.wall, maze.wallWidth * scale, cap: .round))
         }
 
-        let spans = Self.overSpans(prepared)
+        // Where a maze says what its crossings are cut to, they are drawn as
+        // pieces over an uncut path.
+        let spans = maze.unders == nil ? Self.overSpans(prepared) : []
+        if let unders = maze.unders { addPieces(unders, style: style, scale: scale) }
         let backing = CGMutablePath()
         // Stop the backing a hair short of the strand's ends, so its edge
         // never shows as a line across the tube where over meets under.
@@ -144,6 +174,10 @@ final class MazeLayers {
             dot.shadowPath = CGPath(ellipseIn: dot.bounds, transform: nil)
             dot.isHidden = true
             dots.append(dot)
+            covered.append([])
+            let holder = CALayer()
+            holders.append(holder)
+            if !pieces.isEmpty { holder.addSublayer(dot) }
         }
 
         // Rooms sit on top of the path, which runs through them.
@@ -196,6 +230,8 @@ final class MazeLayers {
             stretches[i].light?.strokeColor = (trail ?? .clear).cgColor
         }
 
+        updatePieces(walkers)
+
         for (k, s) in walkers.enumerated() where k < partials.count {
             let partial = partials[k]
             let light = k < partialLights.count ? partialLights[k] : nil
@@ -214,7 +250,7 @@ final class MazeLayers {
                 light?.path = stretch.layer.path
                 partial.lineCap = stretch.layer.lineCap
                 (stretch.over ? over : under).addSublayer(partial)
-                (stretch.over ? dotsOver : dotsUnder).addSublayer(dot)
+                if pieces.isEmpty { (stretch.over ? dotsOver : dotsUnder).addSublayer(dot) }
             }
             partial.strokeEnd = CGFloat((s - stretch.from) / (stretch.to - stretch.from))
             partial.isHidden = false
@@ -222,6 +258,7 @@ final class MazeLayers {
             light?.isHidden = false
             dot.position = prepared.point(at: s).applying(place)
             dot.isHidden = false
+            if !pieces.isEmpty { coverDot(k, at: s) }
         }
 
         for i in rooms.indices {
@@ -239,20 +276,108 @@ final class MazeLayers {
         }
     }
 
+    private func addPieces(_ unders: [[Double]], style: MazeStyle, scale: CGFloat) {
+        let maze = prepared.maze
+        let pixel = 1 / UIScreen.main.scale
+        func band(_ stretches: [ClosedRange<Double>], _ width: CGFloat) -> CGPath {
+            let path = CGMutablePath()
+            for stretch in stretches { prepared.trace(path, from: stretch.lowerBound, to: stretch.upperBound, using: place) }
+            return path.copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .round, miterLimit: 10)
+        }
+        for (crossing, under) in zip(maze.crossings, unders) {
+            let over = prepared.pieces(of: crossing)
+            let beneath = prepared.pieces(of: under)
+            // A cut has a soft edge, which would leave a hairline of wall
+            // across the strand on top. So the backing covers the strand
+            // beneath with half a pixel to spare, and the line runs on a
+            // pixel past that.
+            let area = band(over, style.backingWidth(maze) * scale)
+                .intersection(band(beneath, maze.wallWidth * scale + pixel))
+            let cut = band(beneath, maze.wallWidth * scale + pixel * 3)
+            let group = CALayer()
+            let backing = CAShapeLayer()
+            backing.path = area
+            backing.fillColor = style.backing(scheme).cgColor
+            let line = CAShapeLayer()
+            line.path = band(over, lineWidth).intersection(cut)
+            line.fillColor = scheme.path.cgColor
+            for layer in [backing, line] {
+                layer.contentsScale = UIScreen.main.scale
+                group.addSublayer(layer)
+            }
+            self.over.addSublayer(group)
+            pieces.append(Piece(over: over, under: beneath, group: group, area: area, cut: cut, line: line))
+        }
+    }
+
+    /// Colours the pieces dots have passed, and grows the trail of any dot
+    /// that is part-way over one.
+    private func updatePieces(_ walkers: [Double]) {
+        for i in pieces.indices {
+            guard let first = pieces[i].over.first, let last = pieces[i].over.last else { continue }
+            // One that straddles a loop's seam is walked end first, so it is
+            // not behind a dot until the dot has come all the way round.
+            let end = max(first.upperBound, last.upperBound)
+            let passed = walkers.filter { $0 > 0 && $0 >= end }.count
+            if passed != pieces[i].passed {
+                pieces[i].passed = passed
+                pieces[i].line.fillColor = (passed > 0 ? scheme.trail[min(passed, scheme.trail.count) - 1] : scheme.path).cgColor
+            }
+            let start = min(first.lowerBound, last.lowerBound)
+            for (k, s) in walkers.enumerated() {
+                guard s > start, s < end else {
+                    if let partial = pieces[i].partials.removeValue(forKey: k) { partial.removeFromSuperlayer() }
+                    continue
+                }
+                let partial = pieces[i].partials[k] ?? {
+                    let layer = stroke(CGMutablePath(), scheme.trail[min(k, scheme.trail.count - 1)], lineWidth, cap: .butt)
+                    layer.zPosition = CGFloat(1 + k)
+                    let mask = CAShapeLayer()
+                    mask.path = pieces[i].cut
+                    mask.contentsScale = UIScreen.main.scale
+                    layer.mask = mask
+                    pieces[i].group.addSublayer(layer)
+                    pieces[i].partials[k] = layer
+                    return layer
+                }()
+                let walked = CGMutablePath()
+                for stretch in pieces[i].over where s > stretch.lowerBound {
+                    prepared.trace(walked, from: stretch.lowerBound, to: min(s, stretch.upperBound), using: place)
+                }
+                partial.path = walked
+            }
+        }
+    }
+
+    /// Puts dot `k` above the pieces if its strand is on top where it is,
+    /// cut away wherever another strand covers it.
+    private func coverDot(_ k: Int, at s: Double) {
+        let holder = holders[k]
+        let onTop = pieces.contains { $0.over.contains { $0.contains(s) } }
+        let group = onTop ? dotsOver : dotsUnder
+        if holder.superlayer !== group { group.addSublayer(holder) }
+
+        let reach = prepared.maze.tubeWidth * 2
+        let covering = !onTop ? [] : pieces.indices.filter { i in
+            pieces[i].under.contains { s > $0.lowerBound - reach && s < $0.upperBound + reach }
+        }
+        guard covering != covered[k] else { return }
+        covered[k] = covering
+        guard !covering.isEmpty else { return holder.mask = nil }
+        let maze = prepared.maze
+        var open = CGPath(rect: CGRect(x: 0, y: 0, width: maze.width, height: maze.height).applying(place), transform: nil)
+        for i in covering { open = open.subtracting(pieces[i].area) }
+        let mask = CAShapeLayer()
+        mask.path = open
+        mask.contentsScale = UIScreen.main.scale
+        holder.mask = mask
+    }
+
     /// Each over-strand as a span of the walk, merged where they touch. A
     /// closed loop's strand that straddles the seam becomes two.
     private static func overSpans(_ prepared: PreparedMaze) -> [ClosedRange<Double>] {
         var pieces: [ClosedRange<Double>] = []
-        for crossing in prepared.maze.crossings where crossing.count == 2 {
-            let from = max(0, crossing[0])
-            let loop = prepared.loopSpan(at: from)
-            if crossing[1] > loop.upperBound {
-                pieces.append(from...loop.upperBound)
-                pieces.append(loop.lowerBound...min(loop.upperBound, loop.lowerBound + crossing[1] - loop.upperBound))
-            } else if crossing[1] > from {
-                pieces.append(from...crossing[1])
-            }
-        }
+        for crossing in prepared.maze.crossings { pieces += prepared.pieces(of: crossing) }
         var merged: [ClosedRange<Double>] = []
         for piece in pieces.sorted(by: { $0.lowerBound < $1.lowerBound }) {
             if let last = merged.last, piece.lowerBound <= last.upperBound {

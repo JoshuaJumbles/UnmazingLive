@@ -28,6 +28,31 @@ describe('ingest', () => {
   });
 });
 
+describe('crossings cut to the strand beneath', () => {
+  const maze = JSON.parse(read('records/maze-237.json')) as Maze;
+
+  it('keep what each is cut to, in drawing order', () => {
+    expect(maze.crossings).toHaveLength(97);
+    expect(maze.unders).toHaveLength(97);
+    const starts = maze.crossings.map(([a]) => a);
+    expect(starts).not.toEqual([...starts].sort((a, b) => a - b));
+  });
+
+  it('put a strand that starts on a loop\'s seam in that loop', () => {
+    // It starts where the third loop does, not where the fourth does.
+    const { crossings, loops } = JSON.parse(read('records/maze-221.json')) as Maze;
+    expect(crossings.filter(([a]) => a === loops![2].s)).toHaveLength(1);
+    const ends = loops!.map(({ s, length }) => s + length);
+    expect(crossings.every(([a]) => ends.every((end) => Math.abs(a - end) > 0.02 || loops!.some(({ s }) => s === a)))).toBe(true);
+  });
+
+  it('are refused, not dropped, when they cannot be read', () => {
+    const source = read('source/maze-237.svg');
+    expect(() => ingestSvg(source.replaceAll('<g clip-path=', '<g mask='), 'x')).toThrow(/crossings/);
+    expect(() => ingestSvg(source.replace('id="crossing-5"', 'id="other"'), 'x')).toThrow(/1 crossing/);
+  });
+});
+
 describe('mazes with several loops', () => {
   /** An export of square loops, each given as [centre x, centre y, side], in a 200 × 200 maze. */
   const squares = (...loops: [number, number, number][]) =>

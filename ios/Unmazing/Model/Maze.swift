@@ -50,6 +50,11 @@ struct Maze: Decodable {
     /// loop a span may run past the loop's end (it straddles the seam, and
     /// carries on from the loop's start).
     let crossings: [[Double]]
+    /// For each crossing, the span it passes over, in the same form. The
+    /// over-strand is drawn only where it lies on that span, and the
+    /// crossings are then in drawing order, later on top. Absent from mazes
+    /// exported before TubeTiles cut its crossings this way.
+    let unders: [[Double]]?
     let rooms: [Room]
     let bounds: Bounds?
     let cells: [[Double]]
@@ -99,6 +104,21 @@ final class PreparedMaze {
     func loopSpan(at s: Double) -> ClosedRange<Double> {
         let n = loops.lastIndex { $0.s <= s } ?? 0
         return loops[n].s...(n + 1 < loops.count ? loops[n + 1].s : maze.length)
+    }
+
+    /// A crossing's span as stretches of the walk: two when it straddles the
+    /// seam where its loop starts.
+    func pieces(of span: [Double]) -> [ClosedRange<Double>] {
+        guard span.count == 2 else { return [] }
+        let from = max(0, span[0])
+        let loop = loopSpan(at: from)
+        if span[1] > loop.upperBound {
+            return [
+                from...loop.upperBound,
+                loop.lowerBound...min(loop.upperBound, loop.lowerBound + span[1] - loop.upperBound),
+            ]
+        }
+        return span[1] > from ? [from...span[1]] : []
     }
 
     /// Index of the last point at or before distance `s`.
