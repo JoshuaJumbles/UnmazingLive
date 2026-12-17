@@ -143,8 +143,7 @@ whatever the channel is showing, in step with every other viewer.
 - `?animation=gradient` — this viewer's own animation style, which is how
   many dots walk and how colour follows them: `layered` (three dots, each
   laying its colour over the last) or `gradient` (one dot, trailing a
-  gradient that stretches as it goes). Listed in `shared/src/animation.ts`.
-  `main` plays only `layered` until the iOS app can draw `gradient`
+  gradient that stretches as it goes). Listed in `shared/src/animation.ts`
 - `?scheme=sunrise` — this viewer's own colour scheme (`classic`, `sunrise`,
   `tide`); schemes live in `shared/src/scheme.ts`
 - `?local` — no server: plays a shuffled playlist from this tab's own clock.

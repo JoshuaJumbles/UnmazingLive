@@ -244,19 +244,19 @@ describe('looks', () => {
     }
   });
 
-  it('the debug channel plays gradient walks with one dot; the live one waits for the iOS app', () => {
-    expect(main.animationIds).toEqual(['layered']);
+  it.each([['debug', debug], ['main', main]])('%s gives gradient walks one dot and layered walks three', (id, preset) => {
     const random = seeded();
-    let state = start(createChannel('debug', debug, 0, random), debug, 0, random);
+    let state = start(createChannel(id, preset, 0, random), preset, 0, random);
     const dots = new Map<string, number>();
-    while (state.snapshot.phase !== 'standby') {
+    // Debug stops after its one pass; main would go on forever.
+    for (let phase = 0; phase < 4 * MAZES.length && state.snapshot.phase !== 'standby'; phase++) {
       const { snapshot } = state;
       dots.set(snapshot.animationId, snapshot.walk.dotCount);
       if (snapshot.phase === 'walking') {
         const maze = MAZES.find(({ id }) => id === snapshot.mazeId)!;
         expect(snapshot.phaseEndsAt - snapshot.phaseStartedAt).toBe(walkDurationMs(maze, snapshot.walk));
       }
-      state = advance(state, debug, snapshot.phaseEndsAt, random);
+      state = advance(state, preset, snapshot.phaseEndsAt, random);
     }
     expect(Object.fromEntries(dots)).toEqual({ layered: 3, gradient: 1 });
   });
