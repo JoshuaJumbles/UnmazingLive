@@ -9,6 +9,8 @@ struct SchemeData: Decodable, Equatable {
     let cell: String
     let trail: [String]
     let dots: [String]
+    /// The colours of the gradient animation; absent, the trail's.
+    var gradient: [String]? = nil
 }
 
 enum GeneratedLooks {
@@ -16,13 +18,14 @@ enum GeneratedLooks {
     static let defaultStyleId = "tube"
     static let styleIds = ["tube", "neon"]
     static let defaultAnimationId = "layered"
-    static let animationIds = ["layered", "gradient"]
+    /// How many dots walk in each animation style.
+    static let animationDots = ["layered": 3, "gradient": 1]
     static let schemes: [SchemeData] = [
         SchemeData(
             id: "classic", title: "Classic",
-            background: "#17171a", wall: "#000000", path: "#6a6a70", cell: "rgba(255, 255, 255, 0.045)",
-            trail: ["#f2282e", "#f6e32e", "#ffffff"],
-            dots: ["#ff3038", "#2fe264", "#3b82ff"]
+            background: "#17171a", wall: "#000000", path: "#444444", cell: "rgba(255, 255, 255, 0)",
+            trail: ["#606060", "#aaaaaa", "#ffffff"],
+            dots: ["#ffffff", "#ffffff", "#ffffff"]
         ),
         SchemeData(
             id: "sunrise", title: "Sunrise",

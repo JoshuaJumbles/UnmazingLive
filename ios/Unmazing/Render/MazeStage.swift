@@ -41,7 +41,7 @@ final class MazeStageView: UIView {
     private let glow: GlowLink
     private var link: CADisplayLink?
     /// What the current layers were built for; rebuilt when any part changes.
-    private var built: (maze: PreparedMaze, scheme: ColorScheme, style: MazeStyle, rect: CGRect, dots: Int, layers: MazeLayers)?
+    private var built: (maze: PreparedMaze, scheme: ColorScheme, style: MazeStyle, rect: CGRect, animationId: String, dots: Int, layers: MazeLayers)?
 
     init(client: ChannelClient, mazes: MazeStore, glow: GlowLink) {
         self.client = client
@@ -79,24 +79,34 @@ final class MazeStageView: UIView {
         let duration = payload.phaseEndsAt - payload.phaseStartedAt
         // Hold at the end of a phase until the channel says what comes next.
         let elapsed = min(duration, max(0, client.now() - payload.phaseStartedAt))
-        let scene = WalkScene.at(maze: maze.maze, phase: payload.phase, elapsedMs: elapsed, durationMs: duration, walk: payload.walk)
+        // An animation style this build has never heard of plays in the default.
+        let dotsIn = GeneratedLooks.animationDots
+        let animationId = [Look.animationId, payload.animationId].compactMap { $0 }.first { dotsIn[$0] != nil }
+            ?? GeneratedLooks.defaultAnimationId
+        var walk = payload.walk
+        if animationId != payload.animationId, animationId == Look.animationId, let dots = dotsIn[animationId] {
+            walk = WalkConfig(dotCount: dots, dotDelayMs: walk.dotDelayMs, speedTubesPerSec: walk.speedTubesPerSec)
+        }
+        let scene = WalkScene.at(maze: maze.maze, phase: payload.phase, elapsedMs: elapsed, durationMs: duration, walk: walk)
 
-        let scheme = ColorScheme.named(payload.schemeId)
-        let style = MazeStyle.named(payload.styleId)
+        let scheme = ColorScheme.named(Look.schemeId ?? payload.schemeId)
+        let style = MazeStyle.named(Look.styleId ?? payload.styleId)
         let rect = bounds.inset(by: safeAreaInsets)
         guard rect.width > 0, rect.height > 0 else { return }
 
         if built == nil || built!.maze !== maze || built!.scheme !== scheme || built!.style !== style
-            || built!.rect != rect || built!.dots != scene.walkers.count {
+            || built!.rect != rect || built!.animationId != animationId || built!.dots != scene.walkers.count {
             built?.layers.root.removeFromSuperlayer()
             built?.layers.glow?.removeFromSuperlayer()
             // A new maze is a good moment to hear about new or changed schemes.
             SchemeStore.shared.refresh()
-            let layers = MazeLayers(prepared: maze, scheme: scheme, style: style, in: rect, dotCount: scene.walkers.count)
+            let layers = MazeLayers(
+                prepared: maze, scheme: scheme, style: style, animationId: animationId, in: rect, dotCount: scene.walkers.count
+            )
             layer.addSublayer(layers.root)
             if let light = layers.glow { glow.view.layer.addSublayer(light) }
             if glow.blur != layers.glowBlur { glow.blur = layers.glowBlur }
-            built = (maze, scheme, style, rect, scene.walkers.count, layers)
+            built = (maze, scheme, style, rect, animationId, scene.walkers.count, layers)
             // The room changes colour with the look, eased across.
             let room = style.room(scheme)
             CATransaction.setCompletionBlock { [weak self] in

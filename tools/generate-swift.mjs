@@ -15,7 +15,7 @@ const schemes = SCHEMES.map(
             id: ${q(s.id)}, title: ${q(s.title)},
             background: ${q(s.background)}, wall: ${q(s.wall)}, path: ${q(s.path)}, cell: ${q(s.cell)},
             trail: ${list(s.trail)},
-            dots: ${list(s.dots)}
+            dots: ${list(s.dots)}${s.gradient ? `,\n            gradient: ${list(s.gradient)}` : ''}
         ),`,
 ).join('\n');
 
@@ -30,6 +30,8 @@ struct SchemeData: Decodable, Equatable {
     let cell: String
     let trail: [String]
     let dots: [String]
+    /// The colours of the gradient animation; absent, the trail's.
+    var gradient: [String]? = nil
 }
 
 enum GeneratedLooks {
@@ -37,7 +39,8 @@ enum GeneratedLooks {
     static let defaultStyleId = ${q(DEFAULT_STYLE_ID)}
     static let styleIds = ${list(STYLES.map((s) => s.id))}
     static let defaultAnimationId = ${q(DEFAULT_ANIMATION_ID)}
-    static let animationIds = ${list(ANIMATIONS.map((a) => a.id))}
+    /// How many dots walk in each animation style.
+    static let animationDots = [${ANIMATIONS.map((a) => `${q(a.id)}: ${a.dotCount}`).join(', ')}]
     static let schemes: [SchemeData] = [
 ${schemes}
     ]

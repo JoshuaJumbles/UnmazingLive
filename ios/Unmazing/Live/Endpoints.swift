@@ -33,3 +33,12 @@ enum Endpoints {
         api.appendingPathComponent("mazes").appendingPathComponent("\(id).json")
     }
 }
+
+/// This device's own choice of look, which wins over whatever the channel
+/// plays: `-style neon -animation gradient -scheme tide` as launch
+/// arguments. The same as the website's ?style=, ?animation= and ?scheme=.
+enum Look {
+    static let styleId = UserDefaults.standard.string(forKey: "style")
+    static let animationId = UserDefaults.standard.string(forKey: "animation")
+    static let schemeId = UserDefaults.standard.string(forKey: "scheme")
+}
