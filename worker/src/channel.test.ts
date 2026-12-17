@@ -244,6 +244,23 @@ describe('looks', () => {
     }
   });
 
+  it('the debug channel plays gradient walks with one dot; the live one waits for the iOS app', () => {
+    expect(main.animationIds).toEqual(['layered']);
+    const random = seeded();
+    let state = start(createChannel('debug', debug, 0, random), debug, 0, random);
+    const dots = new Map<string, number>();
+    while (state.snapshot.phase !== 'standby') {
+      const { snapshot } = state;
+      dots.set(snapshot.animationId, snapshot.walk.dotCount);
+      if (snapshot.phase === 'walking') {
+        const maze = MAZES.find(({ id }) => id === snapshot.mazeId)!;
+        expect(snapshot.phaseEndsAt - snapshot.phaseStartedAt).toBe(walkDurationMs(maze, snapshot.walk));
+      }
+      state = advance(state, debug, snapshot.phaseEndsAt, random);
+    }
+    expect(Object.fromEntries(dots)).toEqual({ layered: 3, gradient: 1 });
+  });
+
   it('plays solo channels in the default look', () => {
     const solo = presetFor(`solo-${ids[0]}`)!;
     const state = start(createChannel(`solo-${ids[0]}`, solo, 0, seeded()), solo, 0, seeded());

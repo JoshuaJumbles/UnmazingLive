@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ColorScheme } from '@unmazing-live/shared'
-import { MazePainter } from '../render/drawMaze'
+import type { MazePainter } from '../render/drawMaze'
+import { painterFor } from '../render/painters'
 import type { PreparedMaze } from '../render/prepare'
 import type { MazeStyle } from '../render/styles'
 
@@ -8,6 +9,7 @@ export interface Frame {
   maze: PreparedMaze
   scheme: ColorScheme
   style: MazeStyle
+  animationId: string
   walkers: number[]
   opacity: number
 }
@@ -30,7 +32,7 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
     let raf = 0
     let last = performance.now()
     // One painter per maze and look, replaced when either changes.
-    let current: { maze: PreparedMaze; scheme: ColorScheme; style: MazeStyle; painter: MazePainter } | null = null
+    let current: (Pick<Frame, 'maze' | 'scheme' | 'style' | 'animationId'> & { painter: MazePainter }) | null = null
 
     function loop(now: number) {
       // A backgrounded tab stops firing frames; don't replay the gap as one leap.
@@ -39,11 +41,17 @@ export function MazeStage({ frame }: { frame: (deltaMs: number) => Frame | null 
 
       const next = frameRef.current(delta)
       if (next) {
-        if (current?.maze !== next.maze || current.scheme !== next.scheme || current.style !== next.style) {
-          const painter = new MazePainter(next.maze, layers, next.scheme, next.style)
-          current = { maze: next.maze, scheme: next.scheme, style: next.style, painter }
+        const { maze, scheme, style, animationId } = next
+        if (
+          current?.maze !== maze ||
+          current.scheme !== scheme ||
+          current.style !== style ||
+          current.animationId !== animationId
+        ) {
+          const painter = painterFor(animationId, maze, layers, scheme, style)
+          current = { maze, scheme, style, animationId, painter }
           // The room changes colour with the maze; CSS eases it across.
-          document.body.style.backgroundColor = next.style.room(next.scheme)
+          document.body.style.backgroundColor = style.room(scheme)
         }
         current.painter.draw(next.walkers, {
           width: stage.clientWidth,

@@ -19,7 +19,18 @@ export interface ColorScheme {
   /** The path once 1, 2, then all 3 dots have passed. */
   trail: [string, string, string];
   dots: [string, string, string];
+  /** The colours of the gradient animation, from the start of the walk to
+   * the dot. Absent: the trail colours. See gradientOf. */
+  gradient?: string[];
 }
+
+/** The colours a scheme's gradient runs through. */
+export function gradientOf(scheme: ColorScheme): string[] {
+  return scheme.gradient ?? scheme.trail;
+}
+
+/** How many colours a gradient of its own may have. */
+export const GRADIENT_STOPS = { min: 2, max: 6 };
 
 export const SCHEMES: ColorScheme[] = [
   {
@@ -88,6 +99,14 @@ function three(value: unknown, role: string): [string, string, string] {
   return [hex(value[0], `first ${role}`), hex(value[1], `second ${role}`), hex(value[2], `third ${role}`)];
 }
 
+function gradient(value: unknown): string[] {
+  const { min, max } = GRADIENT_STOPS;
+  if (!Array.isArray(value) || value.length < min || value.length > max) {
+    throw new SchemeError(`A gradient needs ${min} to ${max} colours.`);
+  }
+  return value.map((stop, i) => hex(stop, `gradient's number ${i + 1}`));
+}
+
 /** "#rrggbb" plus an opacity, as the one form `cell` is stored in. */
 export function cellColor(color: string, opacity: number): string {
   const n = Number.parseInt(color.slice(1), 16);
@@ -125,6 +144,7 @@ export function parseScheme(input: unknown, id: string): ColorScheme {
     cell: cellColor(color, opacity),
     trail: three(data.trail, 'trail'),
     dots: three(data.dots, 'dot'),
+    ...(data.gradient == null ? {} : { gradient: gradient(data.gradient) }),
   };
 }
 
@@ -146,6 +166,8 @@ export function contrast(a: string, b: string): number {
 
 /** The finished trail must stand at least this far from the unworked path. */
 export const MIN_FINISH_CONTRAST = 3;
+/** Every colour of a gradient must stand at least this far from it. */
+const MIN_GRADIENT_CONTRAST = 1.25;
 /** Each trail stage must be at least this much brighter than the one before. */
 const MIN_STEP = 1.15;
 
@@ -168,5 +190,9 @@ export function schemeProblems(scheme: ColorScheme): string[] {
   if (contrast(scheme.path, scheme.background) < 1.2) {
     problems.push('The unwalked path is too close to the background to see.');
   }
+  // A gradient can run through any colours in any order, as long as walked
+  // path never passes for unwalked.
+  const lost = (stop: string) => luminance(stop) <= luminance(scheme.path) || contrast(stop, scheme.path) < MIN_GRADIENT_CONTRAST;
+  if (scheme.gradient?.some(lost)) problems.push('Every gradient colour should be brighter than the unwalked path.');
   return problems;
 }

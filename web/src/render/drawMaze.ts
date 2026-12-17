@@ -9,6 +9,8 @@ export interface Viewport {
   dpr: number;
 }
 
+type Room = PreparedMaze['maze']['rooms'][number];
+
 /** Fraction of the shorter viewport side kept clear around the maze. */
 const MARGIN = 0.04;
 
@@ -24,7 +26,9 @@ export interface MazeLayers {
 type Dot = { s: number; k: number };
 
 /**
- * Draws one maze in one style and colour scheme, frame after frame.
+ * Draws one maze in one style and colour scheme, frame after frame, in the
+ * layered animation: each dot lays its colour over the last one's, and
+ * colour once laid never changes. GradientPainter builds on this.
  *
  * Stroking a whole maze costs tens of milliseconds, and so does copying a
  * full-screen canvas — far too much to repeat at 60Hz, and almost nothing
@@ -52,26 +56,26 @@ type Dot = { s: number; k: number };
  * (scrubbing) the layers are rebuilt from scratch.
  */
 export class MazePainter {
-  private readonly p: PreparedMaze;
-  private readonly layers: MazeLayers;
-  private readonly scheme: ColorScheme;
-  private readonly style: MazeStyle;
-  private readonly lineWidth: number;
-  private readonly underCtx: CanvasRenderingContext2D;
-  private readonly overCtx: CanvasRenderingContext2D;
-  private readonly dotsUnderCtx: CanvasRenderingContext2D;
-  private readonly dotsOverCtx: CanvasRenderingContext2D;
-  private readonly glowCtx: CanvasRenderingContext2D;
+  protected readonly p: PreparedMaze;
+  protected readonly layers: MazeLayers;
+  protected readonly scheme: ColorScheme;
+  protected readonly style: MazeStyle;
+  protected readonly lineWidth: number;
+  protected readonly underCtx: CanvasRenderingContext2D;
+  protected readonly overCtx: CanvasRenderingContext2D;
+  protected readonly dotsUnderCtx: CanvasRenderingContext2D;
+  protected readonly dotsOverCtx: CanvasRenderingContext2D;
+  protected readonly glowCtx: CanvasRenderingContext2D;
   /** How far each dot's trail has been painted onto the layers. */
-  private painted: number[] = [];
+  protected painted: number[] = [];
   /** Device-pixel rects the dots occupied last frame, per dot layer. */
-  private dirty = new Map<CanvasRenderingContext2D, [number, number, number, number][]>();
+  protected dirty = new Map<CanvasRenderingContext2D, [number, number, number, number][]>();
   /** What each crossing's piece is cut to, when the maze says: its backing,
    * and the line on top of that. */
-  private bands: { backing: Path2D; line: Path2D }[] = [];
-  private scale = 1;
-  private offsetX = 0;
-  private offsetY = 0;
+  protected bands: { backing: Path2D; line: Path2D }[] = [];
+  protected scale = 1;
+  protected offsetX = 0;
+  protected offsetY = 0;
 
   constructor(prepared: PreparedMaze, layers: MazeLayers, scheme: ColorScheme, style: MazeStyle) {
     this.p = prepared;
@@ -113,7 +117,7 @@ export class MazePainter {
   }
 
   /** Runs `paint` cut to `band`. */
-  private within(band: Path2D, ctx: CanvasRenderingContext2D, paint: () => void): void {
+  protected within(band: Path2D, ctx: CanvasRenderingContext2D, paint: () => void): void {
     ctx.save();
     ctx.clip(band);
     paint();
@@ -121,26 +125,40 @@ export class MazePainter {
   }
 
   /** Draws piece `i` from nothing, with the trails painted so far. */
-  private drawPiece(i: number): void {
+  protected drawPiece(i: number): void {
     const { p, style } = this;
     const o = this.overCtx;
     const piece = p.pieces![i];
-    const stroke = (colour: string, width: number, upTo = Infinity) => {
+    this.within(this.bands[i].backing, o, () => {
       o.beginPath();
-      for (const [a, b] of piece.over) if (upTo > a) traceRange(o, p, a, Math.min(b, upTo));
-      o.strokeStyle = colour;
-      o.lineWidth = width;
+      for (const [a, b] of piece.over) traceRange(o, p, a, b);
+      o.strokeStyle = style.backing(this.scheme);
+      o.lineWidth = style.backingWidth(p.maze);
       o.stroke();
-    };
-    this.within(this.bands[i].backing, o, () => stroke(style.backing(this.scheme), style.backingWidth(p.maze)));
+    });
     this.within(this.bands[i].line, o, () => {
-      stroke(this.scheme.path, this.lineWidth);
-      this.painted.forEach((s, k) => stroke(this.scheme.trail[k], this.lineWidth, s));
+      o.lineWidth = this.lineWidth;
+      this.drawPieceLine(i);
+    });
+  }
+
+  /** Draws the line of piece `i`: the path, and the trails painted on it so far. */
+  protected drawPieceLine(i: number): void {
+    const o = this.overCtx;
+    o.beginPath();
+    for (const [a, b] of this.p.pieces![i].over) traceRange(o, this.p, a, b);
+    o.strokeStyle = this.scheme.path;
+    o.stroke();
+    this.painted.forEach((s, k) => {
+      o.beginPath();
+      for (const [a, b] of this.p.pieces![i].over) if (s > a) traceRange(o, this.p, a, Math.min(b, s));
+      o.strokeStyle = this.scheme.trail[k];
+      o.stroke();
     });
   }
 
   /** Extends trail `k` over the cut pieces it has newly covered. */
-  private extendOverPieces(k: number, from: number, to: number): void {
+  protected extendOverPieces(k: number, from: number, to: number): void {
     const { p } = this;
     const o = this.overCtx;
     const covered = new Set<number>();
@@ -159,15 +177,19 @@ export class MazePainter {
         for (const j of piece.above) covered.add(j);
       }
     });
-    if (!covered.size) return;
-    // The new paint may have run over pieces that belong on top of it, and
-    // redrawing those may cover others in turn. A set grows as it is walked.
-    for (const i of covered) for (const j of p.pieces![i].above) covered.add(j);
-    for (const i of [...covered].sort((a, b) => a - b)) this.drawPiece(i);
+    // The new paint may have run over pieces that belong on top of it.
+    this.redrawPieces(covered);
+  }
+
+  /** Draws these pieces again, and any that belong on top of them. */
+  protected redrawPieces(pieces: Set<number>): void {
+    // A set grows as it is walked, so this follows pieces on top of pieces.
+    for (const i of pieces) for (const j of this.p.pieces![i].above) pieces.add(j);
+    for (const i of [...pieces].sort((a, b) => a - b)) this.drawPiece(i);
   }
 
   /** Maps maze coordinates onto the viewport: centred, fitted, with a margin. */
-  private place(ctx: CanvasRenderingContext2D, view: Viewport): void {
+  protected place(ctx: CanvasRenderingContext2D, view: Viewport): void {
     const { maze } = this.p;
     const margin = Math.min(view.width, view.height) * MARGIN;
     this.scale = Math.min((view.width - margin * 2) / maze.width, (view.height - margin * 2) / maze.height);
@@ -180,7 +202,7 @@ export class MazePainter {
   }
 
   /** Repaints the layers as the unworked maze. */
-  private rebuild(pixelWidth: number, pixelHeight: number, view: Viewport, walkerCount: number): void {
+  protected rebuild(pixelWidth: number, pixelHeight: number, view: Viewport, walkerCount: number): void {
     const { p, style } = this;
     const { maze } = p;
     for (const canvas of Object.values(this.layers)) {
@@ -261,7 +283,7 @@ export class MazePainter {
   }
 
   /** Paints whatever each dot has newly covered; returns whether anything was. */
-  private extendTrails(walkers: number[]): boolean {
+  protected extendTrails(walkers: number[]): boolean {
     const { p } = this;
     const { maze } = p;
     const u = this.underCtx;
@@ -311,17 +333,30 @@ export class MazePainter {
     return extended;
   }
 
+  /** The colour of a room `s` along the walk. */
+  protected roomColour(s: number | null, walkers: number[]): string {
+    const reached = s === null ? 0 : walkers.filter((walker) => walker > 0 && walker >= s).length;
+    return reached ? this.scheme.trail[reached - 1] : this.scheme.path;
+  }
+
+  /** The colour of dot `k`. */
+  protected dotColour(k: number): string {
+    return this.scheme.dots[k];
+  }
+
+  /** Called before a room's ring is painted over the last one. */
+  protected cleanRing(_room: Room): void {}
+
   /** Rooms sit on top of the path and take the colour of the trail that has
    * reached them. Repainted whenever a trail grows, since the path runs
    * through them. */
-  private drawRooms(walkers: number[]): void {
+  protected drawRooms(walkers: number[]): void {
     const ctx = this.underCtx;
     const ring = this.style.rooms === 'ring';
     for (const room of this.p.maze.rooms) {
-      let reached = 0;
-      if (room.s !== null) for (const s of walkers) if (s > 0 && s >= room.s) reached++;
-      const colour = reached ? this.scheme.trail[reached - 1] : this.scheme.path;
+      const colour = this.roomColour(room.s, walkers);
       if (ring) {
+        this.cleanRing(room);
         ctx.fillStyle = this.style.room(this.scheme);
         ctx.strokeStyle = colour;
         ctx.lineWidth = this.lineWidth;
@@ -338,7 +373,7 @@ export class MazePainter {
           g.arc(room.x, room.y, room.r, 0, Math.PI * 2);
           g.fill();
           g.restore();
-          if (!reached) continue;
+          if (colour === this.scheme.path) continue;
           g.strokeStyle = colour;
           g.beginPath();
           g.arc(room.x, room.y, room.r, 0, Math.PI * 2);
@@ -358,7 +393,7 @@ export class MazePainter {
   }
 
   /** Erases last frame's dots from a dot layer and draws this frame's. */
-  private drawDots(ctx: CanvasRenderingContext2D, dots: Dot[], view: Viewport): void {
+  protected drawDots(ctx: CanvasRenderingContext2D, dots: Dot[], view: Viewport): void {
     const previous = this.dirty.get(ctx);
     if (previous?.length) {
       ctx.save();
@@ -379,8 +414,8 @@ export class MazePainter {
     ctx.shadowBlur = blur; // device pixels; ignores the transform
     for (const { s, k } of dots) {
       const [x, y] = pointAt(this.p, s);
-      ctx.fillStyle = this.scheme.dots[k];
-      ctx.shadowColor = this.scheme.dots[k];
+      ctx.fillStyle = this.dotColour(k);
+      ctx.shadowColor = this.dotColour(k);
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
@@ -394,7 +429,7 @@ export class MazePainter {
   }
 
   /** Cuts away whatever of a dot at `s` lies beneath another strand. */
-  private coverDot(ctx: CanvasRenderingContext2D, s: number): void {
+  protected coverDot(ctx: CanvasRenderingContext2D, s: number): void {
     const { p } = this;
     const reach = p.maze.tubeWidth * 2;
     p.pieces?.forEach(({ over, under }, i) => {

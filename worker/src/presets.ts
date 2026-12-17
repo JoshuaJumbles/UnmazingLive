@@ -46,6 +46,9 @@ export interface ChannelPreset {
 
 const ALL_STYLE_IDS = STYLES.map((style) => style.id);
 const ALL_ANIMATION_IDS = ANIMATIONS.map((animation) => animation.id);
+/** What the live channel plays. Gradient joins once the iOS app draws it:
+ * until then it would show one dot leaving a single flat colour. */
+const LIVE_ANIMATION_IDS = [DEFAULT_ANIMATION_ID];
 /** The schemes a channel rotates through when it is not told which are
  * published: the ones every client has built in. */
 const BUILT_IN_SCHEME_IDS = SCHEMES.map((scheme) => scheme.id);
@@ -55,7 +58,7 @@ const main = (mazes: MazeSummary[], schemeIds: string[]): ChannelPreset => ({
   description: 'The live channel: every maze, style and colour scheme, shuffled, forever.',
   mazes,
   styleIds: ALL_STYLE_IDS,
-  animationIds: ALL_ANIMATION_IDS,
+  animationIds: LIVE_ANIMATION_IDS,
   schemeIds,
   shuffle: true,
   pace: DEFAULT_WALK,

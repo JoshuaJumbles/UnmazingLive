@@ -1,5 +1,15 @@
 import { useCallback, useMemo, useState } from 'react'
-import { cellColor, cellParts, schemeProblems, STYLES, type ColorScheme } from '@unmazing-live/shared'
+import {
+  ANIMATIONS,
+  animationFor,
+  cellColor,
+  cellParts,
+  GRADIENT_STOPS,
+  gradientOf,
+  schemeProblems,
+  STYLES,
+  type ColorScheme,
+} from '@unmazing-live/shared'
 import { LocalStage } from '../LocalApp'
 import { choose, look } from '../lib/look'
 import { prepareMaze } from '../render/prepare'
@@ -43,6 +53,12 @@ export function SchemeEditor({ initial, isNew, taken, mazes, onClose }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [styleId, setStyleId] = useState(look.style ?? STYLES[0].id)
 
+  const [animationId, setAnimationId] = useState(animationFor(look.animation).id)
+
+  const previewAnimation = (id: string) => {
+    choose('animation', id)
+    setAnimationId(id)
+  }
   const change = (part: Partial<ColorScheme>) => {
     setScheme((current) => ({ ...current, ...part }))
     setDirty(true)
@@ -51,6 +67,12 @@ export function SchemeEditor({ initial, isNew, taken, mazes, onClose }: Props) {
     const next = [...scheme[role]] as [string, string, string]
     next[index] = color
     change({ [role]: next })
+  }
+
+  /** Changes the gradient, and shows it in the preview. */
+  const changeGradient = (gradient: string[] | undefined) => {
+    change({ gradient })
+    previewAnimation('gradient')
   }
 
   const id = saved ? scheme.id : idFrom(scheme.title)
@@ -157,7 +179,7 @@ export function SchemeEditor({ initial, isNew, taken, mazes, onClose }: Props) {
         {nameProblem && <p className="hint">{nameProblem}</p>}
 
         <label className="text-field">
-          <span>Preview style</span>
+          <span>Preview path style</span>
           <select
             value={styleId}
             onChange={(event) => {
@@ -168,6 +190,16 @@ export function SchemeEditor({ initial, isNew, taken, mazes, onClose }: Props) {
             {STYLES.map((style) => (
               <option key={style.id} value={style.id}>
                 {style.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-field">
+          <span>Preview animation</span>
+          <select value={animationId} onChange={(event) => previewAnimation(event.target.value)}>
+            {ANIMATIONS.map((animation) => (
+              <option key={animation.id} value={animation.id}>
+                {animation.title}
               </option>
             ))}
           </select>
@@ -189,6 +221,51 @@ export function SchemeEditor({ initial, isNew, taken, mazes, onClose }: Props) {
 
         <h2>Dots</h2>
         {DOT_LABELS.map((label, i) => color(label, scheme.dots[i], (value) => changeAt('dots', i, value)))}
+
+        <h2>Gradient</h2>
+        <div
+          className="gradient-strip"
+          style={{ background: `linear-gradient(to right in oklab, ${gradientOf(scheme).join(', ')})` }}
+          aria-hidden="true"
+        />
+        {scheme.gradient ? (
+          <>
+            {scheme.gradient.map((stop, i, stops) =>
+              color(i === 0 ? 'Start' : i === stops.length - 1 ? 'At the dot' : `Colour ${i + 1}`, stop, (value) =>
+                changeGradient(stops.map((other, j) => (j === i ? value : other))),
+              ),
+            )}
+            <div className="gradient-actions">
+              <button
+                type="button"
+                disabled={scheme.gradient.length >= GRADIENT_STOPS.max}
+                onClick={() => changeGradient([...scheme.gradient!, scheme.gradient!.at(-1)!])}
+              >
+                Add colour
+              </button>
+              <button
+                type="button"
+                disabled={scheme.gradient.length <= GRADIENT_STOPS.min}
+                onClick={() => changeGradient(scheme.gradient!.slice(0, -1))}
+              >
+                Remove last
+              </button>
+              <button type="button" onClick={() => changeGradient(undefined)}>
+                Use trail colours
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="gradient-actions">
+            <button type="button" onClick={() => changeGradient([...scheme.trail])}>
+              Choose its own colours
+            </button>
+          </div>
+        )}
+        <p className="hint">
+          {scheme.gradient ? 'Runs from the start of the walk to the dot.' : 'Uses the trail colours.'} Its dot is the third dot’s
+          colour.
+        </p>
 
         <h2>Surroundings</h2>
         {color('Background', scheme.background, (background) => change({ background }))}
