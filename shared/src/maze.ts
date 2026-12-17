@@ -53,10 +53,17 @@ export interface Maze extends MazeSummary {
   points: number[];
   /** Present only when there is more than one; see loopsOf. */
   loops?: MazeLoop[];
-  /** [s0, s1] spans of the walk that pass over another part of it, sorted by s0.
+  /** [s0, s1] spans of the walk that pass over another part of it. Sorted by
+   * s0, unless `unders` says otherwise.
    * On a closed loop a span may run past the loop's end (it straddles the
    * seam, and carries on from the loop's start); see overPieces. */
   crossings: [number, number][];
+  /** For each crossing, the [s0, s1] span of the walk it passes over, in the
+   * same form. The over-strand is to be drawn only where it lies on that
+   * span, cut to the width of its walls, and `crossings` is then in drawing
+   * order: where pieces overlap, the later one is on top. Absent from mazes
+   * exported before TubeTiles cut its crossings this way. */
+  unders?: [number, number][];
   rooms: MazeRoom[];
   bounds: { x: number; y: number; width: number; height: number; drawn: boolean; strokeWidth: number } | null;
   /** The tiling the maze was built on: flat [x0, y0, ...] polygons. */
@@ -68,13 +75,16 @@ export function loopsOf(maze: Maze): MazeLoop[] {
   return maze.loops ?? [{ start: 0, count: maze.points.length / 2, s: 0, length: maze.length, closed: maze.closed }];
 }
 
-/** Each over-strand as one or two [a, b] stretches of the walk: two when it
+/** A crossing's span as one or two [a, b] stretches of the walk: two when it
  * straddles the seam where its loop starts. */
-export function overPieces(maze: Maze): [number, number][] {
+export function spanPieces(maze: Maze, [c0, c1]: [number, number]): [number, number][] {
   const loops = loopsOf(maze);
-  return maze.crossings.flatMap(([c0, c1]): [number, number][] => {
-    const loop = loops.filter(({ s }) => s <= c0).at(-1) ?? loops[0];
-    const end = loop.s + loop.length;
-    return c1 > end ? [[c0, end], [loop.s, loop.s + c1 - end]] : [[c0, c1]];
-  });
+  const loop = loops.filter(({ s }) => s <= c0).at(-1) ?? loops[0];
+  const end = loop.s + loop.length;
+  return c1 > end ? [[c0, end], [loop.s, loop.s + c1 - end]] : [[c0, c1]];
+}
+
+/** Every over-strand, as stretches of the walk. */
+export function overPieces(maze: Maze): [number, number][] {
+  return maze.crossings.flatMap((span) => spanPieces(maze, span));
 }

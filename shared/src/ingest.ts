@@ -149,33 +149,54 @@ function passesNear(pts: Point[], cum: Float64Array, x: number, y: number, maxDi
   return hits;
 }
 
+type Span = { s0: number; s1: number; error: number };
+
 /**
- * Where on the walk a crossing's "over" strand lies. The export redraws the
- * over strand as a short polyline; both of its ends are on the path, and the
- * right pair of passes is the one whose separation matches its length.
+ * Where on the walk one strand of a crossing lies. The export gives it as a
+ * short polyline; both of its ends are on the path, and the right pair of
+ * passes is the one whose separation matches its length.
  */
-function locateCrossing({ pts, cum, total, closed }: Path, poly: Point[]): { s0: number; s1: number; error: number } | null {
+function locateStrand({ pts, cum, total, closed }: Path, poly: Point[]): Span | null {
   if (poly.length < 2) return null;
   const last = poly[poly.length - 1];
   const length = cumulative(poly)[poly.length - 1];
   const starts = passesNear(pts, cum, poly[0][0], poly[0][1], ON_PATH);
   const ends = passesNear(pts, cum, last[0], last[1], ON_PATH);
-  let best: { s0: number; s1: number; error: number } | null = null;
+  let best: Span | null = null;
   for (const a of starts) {
     for (const b of ends) {
       let lo = Math.min(a.s, b.s);
       let hi = Math.max(a.s, b.s);
       let span = hi - lo;
-      // On a closed walk the over strand may straddle the start/end seam.
+      // On a closed walk the strand may straddle the start/end seam.
       if (closed && total - span < span) {
         span = total - span;
         [lo, hi] = [hi, lo + total];
+        // Starting on the seam is starting the loop, not ending it.
+        if (total - lo < 0.02) [lo, hi] = [0, span];
       }
       const error = Math.abs(span - length);
       if (!best || error < best.error) best = { s0: lo, s1: hi, error };
     }
   }
   return best && best.error <= 1.5 ? best : null;
+}
+
+/**
+ * The middle of the band a crossing is cut to, which is the strand beneath.
+ * TubeTiles writes the band as four-cornered pieces end to end, each going
+ * out along one side and back along the other.
+ */
+function spineOf(band: string): Point[] {
+  const spine: Point[] = [];
+  for (const piece of band.split('Z')) {
+    const n = (piece.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
+    if (!n.length) continue;
+    if (n.length !== 8) throw new IngestError('A crossing is cut to a shape this cannot read.');
+    if (!spine.length) spine.push([(n[0] + n[6]) / 2, (n[1] + n[7]) / 2]);
+    spine.push([(n[2] + n[4]) / 2, (n[3] + n[5]) / 2]);
+  }
+  return spine;
 }
 
 // ----------------------------------------------------------------- ingest
@@ -229,27 +250,42 @@ export function ingestSvg(svg: string, id: string): Maze {
   }
 
   const crossingsGroup = group(svg, 'crossings');
-  const crossings: [number, number][] = [];
-  let unmatched = 0;
+  const found: { over: [number, number]; under: [number, number] | null }[] = [];
   if (crossingsGroup) {
-    // Each crossing is a <g> holding the same polyline twice (wall, tube).
-    for (const g of crossingsGroup.body.matchAll(/<g>\s*<path[^>]* d="([^"]*)"/g)) {
-      const poly = flatten(g[1]).pts;
-      // The strand belongs to whichever loop it fits best.
-      let best: { s0: number; s1: number; error: number } | null = null;
+    const { body } = crossingsGroup;
+    const bands = new Map([...body.matchAll(/<clipPath id="([^"]*)">\s*<path d="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+    // A strand belongs to whichever loop it fits best.
+    const place = (poly: Point[]): [number, number] | null => {
+      let best: Span | null = null;
       paths.forEach((path, i) => {
-        const found = locateCrossing(path, poly);
-        if (found && (!best || found.error < best.error)) {
-          best = { s0: loops[i].s + found.s0, s1: loops[i].s + found.s1, error: found.error };
+        const span = locateStrand(path, poly);
+        if (span && (!best || span.error < best.error)) {
+          best = { s0: loops[i].s + span.s0, s1: loops[i].s + span.s1, error: span.error };
         }
       });
-      const located = best as { s0: number; s1: number } | null;
-      if (located) crossings.push([round2(located.s0), round2(located.s1)]);
+      const span = best as Span | null;
+      return span && [round2(span.s0), round2(span.s1)];
+    };
+    let unmatched = 0;
+    // Each crossing is a <g> holding the over strand twice (wall, tube), cut
+    // to the strand beneath. Exports from before 14 December 2026 are not cut.
+    for (const g of body.matchAll(/<g(?: clip-path="url\(#([^)]*)\)")?>\s*<path[^>]* d="([^"]*)"/g)) {
+      const over = place(flatten(g[2]).pts);
+      const band = g[1] === undefined ? null : bands.get(g[1]);
+      const under = band ? place(spineOf(band)) : null;
+      if (over && (under || band === null)) found.push({ over, under });
       else unmatched++;
     }
+    if (unmatched) throw new IngestError(`${unmatched} crossing(s) could not be placed on the path.`);
+    // Never take a maze in without its crossings just because they are
+    // written in a way this does not know.
+    if (found.length !== (body.match(/<g[\s>]/g) ?? []).length || (!found.length && body.includes('<path'))) {
+      throw new IngestError('The crossings in this export are written in a way this cannot read.');
+    }
   }
-  if (unmatched) throw new IngestError(`${unmatched} crossing(s) could not be placed on the path.`);
-  crossings.sort((a, b) => a[0] - b[0]);
+  const cut = found.length > 0 && found.every(({ under }) => under);
+  // Cut pieces come in the order they are to be drawn.
+  if (!cut) found.sort((a, b) => a.over[0] - b.over[0]);
 
   // Rooms are drawn as two concentric circles: a wall-coloured rim and a fill.
   const roomsGroup = group(svg, 'rooms');
@@ -286,7 +322,8 @@ export function ingestSvg(svg: string, id: string): Maze {
     length: total,
     points: paths.flatMap(({ pts }) => pts.flatMap(([x, y]) => [round2(x), round2(y)])),
     ...(loops.length > 1 ? { loops } : {}),
-    crossings,
+    crossings: found.map(({ over }) => over),
+    ...(cut ? { unders: found.map(({ under }) => under!) } : {}),
     rooms,
     bounds: boundsRect
       ? {

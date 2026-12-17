@@ -69,6 +69,12 @@ An upload is named after its file. When that says nothing ("Image",
 "TubeTiles maze"), it takes the name TubeTiles wrote inside the file, which
 a maze saved there has; failing that it becomes "Untitled 1" and so on.
 
+Each crossing is stored as the stretch of the walk on top and the stretch
+beneath it (`crossings` and `unders` in `shared/src/maze.ts`), in the order
+they are drawn: renderers redraw the strand on top, cut to the one beneath.
+TubeTiles exports from before 14 December 2026 have no `unders`, and their
+strands are drawn whole. An export whose crossings cannot be read is refused.
+
 Colour schemes are stored the same way (`GET /schemes` lists the published
 ones, colours and all). Channels rotate through whatever is published, and
 clients fetch the list, falling back to the schemes built into
