@@ -34,15 +34,15 @@ export const GRADIENT_STOPS = { min: 2, max: 6 };
 
 export const SCHEMES: ColorScheme[] = [
   {
-    // Red, then red + green, then red + green + blue: light adding up to white.
+    // Plain light, gaining strength with each dot.
     id: 'classic',
     title: 'Classic',
     background: '#17171a',
     wall: '#000000',
-    path: '#6a6a70',
-    cell: 'rgba(255, 255, 255, 0.045)',
-    trail: ['#f2282e', '#f6e32e', '#ffffff'],
-    dots: ['#ff3038', '#2fe264', '#3b82ff'],
+    path: '#444444',
+    cell: 'rgba(255, 255, 255, 0)',
+    trail: ['#606060', '#aaaaaa', '#ffffff'],
+    dots: ['#ffffff', '#ffffff', '#ffffff'],
   },
   {
     // Night purple through magenta and orange to full morning gold.

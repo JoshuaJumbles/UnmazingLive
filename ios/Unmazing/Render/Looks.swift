@@ -9,6 +9,8 @@ final class ColorScheme {
     let cell: UIColor
     let trail: [UIColor]
     let dots: [UIColor]
+    /// What the gradient animation runs through.
+    let gradient: [UIColor]
 
     init(_ data: SchemeData) {
         id = data.id
@@ -18,6 +20,7 @@ final class ColorScheme {
         cell = UIColor(css: data.cell)
         trail = data.trail.map(UIColor.init(css:))
         dots = data.dots.map(UIColor.init(css:))
+        gradient = (data.gradient ?? data.trail).map(UIColor.init(css:))
     }
 
     /// The scheme with this id, or the default while it is unknown: a

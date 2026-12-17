@@ -25,8 +25,10 @@ arithmetic, so the two stay in step.
   written from `shared/` by `npm run generate:swift`. Re-run it after
   changing any of them.
 
-A style has to be drawn once here and once in `web/`. A walk in a style
-this build does not know plays in the default one.
+A style has to be drawn once here and once in `web/`. A walk in a path or
+animation style this build does not know plays in the default one.
 
 `-channel debug` as a launch argument watches a test channel, and
 `-api http://localhost:8789` (debug builds) a local worker.
+`-style neon -animation gradient -scheme tide`, or any of the three, plays
+every walk in that look, as the website's `?style=` and the rest do.

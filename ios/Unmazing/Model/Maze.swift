@@ -106,6 +106,12 @@ final class PreparedMaze {
         return loops[n].s...(n + 1 < loops.count ? loops[n + 1].s : maze.length)
     }
 
+    /// The loop holding distance `s`: where it begins and ends, and whether
+    /// its end joins up with its beginning.
+    func loop(at s: Double) -> (span: ClosedRange<Double>, closed: Bool) {
+        (loopSpan(at: s), loops[loops.lastIndex { $0.s <= s } ?? 0].closed)
+    }
+
     /// A crossing's span as stretches of the walk: two when it straddles the
     /// seam where its loop starts.
     func pieces(of span: [Double]) -> [ClosedRange<Double>] {
