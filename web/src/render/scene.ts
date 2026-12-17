@@ -1,6 +1,5 @@
 import {
   DEFAULT_REST_DURATIONS_MS,
-  DEFAULT_WALK,
   walkDurationMs,
   walkerDistances,
   type MazeSummary,
@@ -17,12 +16,12 @@ export interface Scene {
 
 /** How long a phase lasts under the default timing — local playback only;
  * a live channel states each phase's window itself. */
-export function phaseDurationMs(maze: MazeSummary, phase: WalkPhase): number {
+export function phaseDurationMs(maze: MazeSummary, phase: WalkPhase, walk: WalkConfig): number {
   switch (phase) {
     case 'standby':
       return 0;
     case 'walking':
-      return walkDurationMs(maze);
+      return walkDurationMs(maze, walk);
     default:
       return DEFAULT_REST_DURATIONS_MS[phase];
   }
@@ -40,7 +39,7 @@ export function sceneAt(
   phase: WalkPhase,
   elapsedMs: number,
   durationMs: number,
-  walk: WalkConfig = DEFAULT_WALK,
+  walk: WalkConfig,
 ): Scene {
   const t = Math.min(1, Math.max(0, elapsedMs / Math.max(1, durationMs)));
   const unworked = walkerDistances(maze, 0, walk);

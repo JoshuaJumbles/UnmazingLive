@@ -1,4 +1,6 @@
 import {
+  ANIMATIONS,
+  DEFAULT_ANIMATION_ID,
   DEFAULT_REST_DURATIONS_MS,
   DEFAULT_SCHEME_ID,
   DEFAULT_STYLE_ID,
@@ -21,15 +23,19 @@ export interface ChannelPreset {
   description: string;
   /** The mazes this channel plays, in playlist order. */
   mazes: MazeSummary[];
-  /** The styles and colour schemes this channel rotates through, one of
-   * each per walk. Each is its own playlist beside the mazes, so the three
-   * drift against each other and combinations keep changing. */
+  /** The path styles, animation styles and colour schemes this channel
+   * rotates through, one of each per walk. Path and animation styles are
+   * drawn as pairs from one playlist: there are few of each, and two short
+   * playlists going round side by side would pair up the same way forever. */
   styleIds: string[];
+  animationIds: string[];
   schemeIds: string[];
   /** true: each pass through a playlist is in a fresh random order.
    * false: always in listed order, so a run is repeatable. */
   shuffle: boolean;
-  walk: WalkConfig;
+  /** How fast the dots go, and how far apart. How many there are is up to
+   * the animation style. */
+  pace: Omit<WalkConfig, 'dotCount'>;
   restDurationsMs: RestDurations;
   /** true (main only): starts itself and loops forever. false: waits in
    * 'standby' — no alarm scheduled, so an idle channel costs nothing —
@@ -39,6 +45,7 @@ export interface ChannelPreset {
 }
 
 const ALL_STYLE_IDS = STYLES.map((style) => style.id);
+const ALL_ANIMATION_IDS = ANIMATIONS.map((animation) => animation.id);
 /** The schemes a channel rotates through when it is not told which are
  * published: the ones every client has built in. */
 const BUILT_IN_SCHEME_IDS = SCHEMES.map((scheme) => scheme.id);
@@ -48,9 +55,10 @@ const main = (mazes: MazeSummary[], schemeIds: string[]): ChannelPreset => ({
   description: 'The live channel: every maze, style and colour scheme, shuffled, forever.',
   mazes,
   styleIds: ALL_STYLE_IDS,
+  animationIds: ALL_ANIMATION_IDS,
   schemeIds,
   shuffle: true,
-  walk: DEFAULT_WALK,
+  pace: DEFAULT_WALK,
   restDurationsMs: DEFAULT_REST_DURATIONS_MS,
   autoStart: true,
 });
@@ -61,9 +69,10 @@ const debug = (mazes: MazeSummary[], schemeIds: string[]): ChannelPreset => ({
   description: 'Every maze in order, about 12× faster. Starts on request, plays one pass.',
   mazes,
   styleIds: ALL_STYLE_IDS,
+  animationIds: ALL_ANIMATION_IDS,
   schemeIds,
   shuffle: false,
-  walk: { dotCount: 3, dotDelayMs: 700, speedTubesPerSec: 168 },
+  pace: { dotDelayMs: 700, speedTubesPerSec: 168 },
   restDurationsMs: { intro: 1_000, linger: 1_500, outro: 1_000 },
   autoStart: false,
 });
@@ -99,9 +108,10 @@ export function presetFor(
       description: `Just ${mazeId}, once, at the live pace.`,
       mazes: [maze],
       styleIds: [DEFAULT_STYLE_ID],
+      animationIds: [DEFAULT_ANIMATION_ID],
       schemeIds: [DEFAULT_SCHEME_ID],
       shuffle: false,
-      walk: DEFAULT_WALK,
+      pace: DEFAULT_WALK,
       restDurationsMs: DEFAULT_REST_DURATIONS_MS,
       autoStart: false,
     };

@@ -38,6 +38,7 @@ body {
   right: 12px;
   bottom: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
@@ -69,10 +70,9 @@ body {
   white-space: nowrap;
 }
 
-/* On a phone the controls wrap, and the scrubber gets a row to itself. */
+/* On a phone the scrubber gets a row to itself. */
 @media (max-width: 640px) {
   .debug-bar {
-    flex-wrap: wrap;
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
@@ -89,7 +89,8 @@ body {
 
 .debug-readout-left {
   flex: 1;
-  min-width: 0;
+  /* Wide enough to read: the pickers move to a second row first. */
+  min-width: min(80%, 480px);
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: left;

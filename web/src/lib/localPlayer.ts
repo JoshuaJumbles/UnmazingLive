@@ -1,4 +1,5 @@
-import type { MazeSummary, WalkPhase } from '@unmazing-live/shared';
+import { animationFor, DEFAULT_WALK, walkIn, type MazeSummary, type WalkConfig, type WalkPhase } from '@unmazing-live/shared';
+import { look } from './look';
 import { phaseDurationMs } from '../render/scene';
 
 const SEQUENCE: WalkPhase[] = ['intro', 'walking', 'linger', 'outro'];
@@ -38,19 +39,24 @@ export class LocalPlayer {
     return this.playlist[this.index];
   }
 
+  /** How the maze is walked, in whichever animation style is picked. */
+  get walk(): WalkConfig {
+    return walkIn(animationFor(look.animation), DEFAULT_WALK);
+  }
+
   get totalMs(): number {
-    return SEQUENCE.reduce((sum, phase) => sum + phaseDurationMs(this.maze, phase), 0);
+    return SEQUENCE.reduce((sum, phase) => sum + phaseDurationMs(this.maze, phase, this.walk), 0);
   }
 
   /** Which phase `timeMs` falls in, and how far into it. */
   get position(): { phase: WalkPhase; elapsedMs: number } {
     let remaining = this.timeMs;
     for (const phase of SEQUENCE) {
-      const duration = phaseDurationMs(this.maze, phase);
+      const duration = phaseDurationMs(this.maze, phase, this.walk);
       if (remaining < duration) return { phase, elapsedMs: remaining };
       remaining -= duration;
     }
-    return { phase: 'outro', elapsedMs: phaseDurationMs(this.maze, 'outro') };
+    return { phase: 'outro', elapsedMs: phaseDurationMs(this.maze, 'outro', this.walk) };
   }
 
   pin(maze: MazeSummary | null): void {

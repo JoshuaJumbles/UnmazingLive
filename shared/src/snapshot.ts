@@ -18,12 +18,14 @@ export interface ChannelSnapshot extends PhaseWindow {
    * when the channel will return to standby once this maze is done. */
   nextMazeId: string | null;
 
-  /** How this channel walks its mazes. Static for the life of a channel;
-   * denormalised here so clients need no per-channel knowledge. */
-  /** The look of this walk. Clients fall back to their default for an id
-   * they do not know (see schemeFor, styleIdFor). */
+  /** The look of this walk: path style, animation style and colour scheme.
+   * Clients fall back to their default for an id they do not know (see
+   * styleIdFor, animationFor, schemeFor). */
   styleId: string;
+  animationId: string;
   schemeId: string;
+  /** How this maze is walked: the animation style's dots at the channel's
+   * pace. Denormalised here so clients need no per-channel knowledge. */
   walk: WalkConfig;
 
   /** Mazes this channel has begun since it was created, counting this one. */

@@ -21,8 +21,9 @@ arithmetic, so the two stay in step.
 - `Model/` — the snapshot, maze and walk-timing types, ported from `shared/`.
 - `Render/` — the drawing: Core Animation shape layers, one per short
   stretch of the walk.
-- `Generated/` — colour schemes and style names written from `shared/` by
-  `npm run generate:swift`. Re-run it after changing a scheme.
+- `Generated/` — colour schemes and the names of path and animation styles,
+  written from `shared/` by `npm run generate:swift`. Re-run it after
+  changing any of them.
 
 A style has to be drawn once here and once in `web/`. A walk in a style
 this build does not know plays in the default one.
