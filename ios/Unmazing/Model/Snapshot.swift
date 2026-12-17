@@ -22,6 +22,9 @@ struct ChannelPayload: Decodable, Equatable {
     let nextMazeId: String?
     /// Absent from channels saved before looks existed.
     let styleId: String?
+    /// Absent from channels saved before animation styles existed. The dots
+    /// it calls for are already in `walk`.
+    let animationId: String?
     let schemeId: String?
     let walk: WalkConfig
     let walkNumber: Int

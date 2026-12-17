@@ -15,6 +15,8 @@ enum GeneratedLooks {
     static let defaultSchemeId = "classic"
     static let defaultStyleId = "tube"
     static let styleIds = ["tube", "neon"]
+    static let defaultAnimationId = "layered"
+    static let animationIds = ["layered"]
     static let schemes: [SchemeData] = [
         SchemeData(
             id: "classic", title: "Classic",

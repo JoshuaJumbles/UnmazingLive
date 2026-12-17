@@ -118,7 +118,8 @@ export function LocalStage({ mazes, load = loadMaze, pin, bar = DEBUG, scheme: f
       const { phase, elapsedMs } = player.position
       const scheme = fixedSchemeRef.current ?? schemeById(look.scheme ?? DEFAULT_SCHEME_ID)
       const style = styleFor(look.style ?? DEFAULT_STYLE_ID)
-      return { maze, scheme, style, ...sceneAt(maze.maze, phase, elapsedMs, phaseDurationMs(maze.maze, phase)) }
+      const { walk } = player
+      return { maze, scheme, style, ...sceneAt(maze.maze, phase, elapsedMs, phaseDurationMs(maze.maze, phase, walk), walk) }
     },
     [player],
   )

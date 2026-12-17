@@ -129,7 +129,7 @@ describe('channel', () => {
     const started = start(idle, debug, 10, seeded());
     expect(started.snapshot.phase).toBe('intro');
     expect(started.snapshot.mazeId).toBe(ids[0]);
-    expect(started.snapshot.walk).toEqual(debug.walk);
+    expect(started.snapshot.walk).toEqual({ ...debug.pace, dotCount: 3 });
 
     const { state, shown } = play(started, debug, 999);
     expect(shown).toEqual(ids);
@@ -206,19 +206,48 @@ describe('looks', () => {
 
   it('carries on from state saved before looks existed', () => {
     const old = createChannel('main', main, 0, seeded());
-    delete old.styleQueue;
+    delete old.pairQueue;
     delete old.schemeQueue;
     delete (old.snapshot as Partial<typeof old.snapshot>).styleId;
     delete (old.snapshot as Partial<typeof old.snapshot>).schemeId;
+    delete (old.snapshot as Partial<typeof old.snapshot>).animationId;
     const [[style, scheme]] = looks(play(old, main, 1).state, main, 1);
     expect(main.styleIds).toContain(style);
     expect(main.schemeIds).toContain(scheme);
   });
 
+  it('carries on from state saved before animation styles existed', () => {
+    const { pairQueue: _, ...old } = createChannel('main', main, 0, seeded());
+    delete (old.snapshot as Partial<typeof old.snapshot>).animationId;
+    const saved = { ...old, styleQueue: ['neon'] } as ChannelState;
+    const { snapshot, ...rest } = play(saved, main, 1).state;
+    expect(main.animationIds).toContain(snapshot.animationId);
+    expect(rest).not.toHaveProperty('styleQueue');
+  });
+
+  it('pairs every path style with every animation style, equally often', () => {
+    // Two of each: the case where separate playlists would lock together.
+    for (const channel of [main, debug]) {
+      const preset = { ...channel, styleIds: ['tube', 'neon'], animationIds: ['layered', 'other'], autoStart: true };
+      let state = createChannel('x', preset, 0, seeded(9));
+      const random = seeded(9);
+      const count = new Map<string, number>();
+      let previous = '';
+      for (let i = 0; i < 400; i++) {
+        const pair = `${state.snapshot.styleId}+${state.snapshot.animationId}`;
+        expect(pair).not.toBe(previous);
+        previous = pair;
+        count.set(pair, (count.get(pair) ?? 0) + 1);
+        for (let phase = 0; phase < 4; phase++) state = advance(state, preset, state.snapshot.phaseEndsAt, random);
+      }
+      expect([...count.values()]).toEqual([100, 100, 100, 100]);
+    }
+  });
+
   it('plays solo channels in the default look', () => {
     const solo = presetFor(`solo-${ids[0]}`)!;
     const state = start(createChannel(`solo-${ids[0]}`, solo, 0, seeded()), solo, 0, seeded());
-    expect([state.snapshot.styleId, state.snapshot.schemeId]).toEqual(['tube', 'classic']);
+    expect([state.snapshot.styleId, state.snapshot.animationId, state.snapshot.schemeId]).toEqual(['tube', 'layered', 'classic']);
   });
 });
 

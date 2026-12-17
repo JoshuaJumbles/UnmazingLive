@@ -135,10 +135,13 @@ Run both dev servers, then open `http://localhost:5183/`. The page shows
 whatever the channel is showing, in step with every other viewer.
 
 - `?channel=debug` — a different channel (default `main`); see Channels below
-- `?debug` — a readout of the channel's state, style and colour scheme
-  pickers, plus Skip/Stop on test channels
-- `?style=neon` — this viewer's own style (`tube`, `neon`); styles are drawn
-  from `web/src/render/styles.ts`
+- `?debug` — a readout of the channel's state, pickers for the path style,
+  animation style and colour scheme, plus Skip/Stop on test channels
+- `?style=neon` — this viewer's own path style (`tube`, `neon`), which is
+  what the line looks like; drawn from `web/src/render/styles.ts`
+- `?animation=layered` — this viewer's own animation style, which is how
+  many dots walk and how colour follows them; listed in
+  `shared/src/animation.ts`
 - `?scheme=sunrise` — this viewer's own colour scheme (`classic`, `sunrise`,
   `tide`); schemes live in `shared/src/scheme.ts`
 - `?local` — no server: plays a shuffled playlist from this tab's own clock.
@@ -158,12 +161,13 @@ times — and clients render everything from that plus their own clock.
 | `debug` | every maze in order, about 12× faster, one pass | on request |
 | `solo-<mazeId>` | one maze at the live pace, once | on request |
 
-Beside its mazes a channel keeps two more playlists, styles and colour
-schemes, and takes the next of each for every walk. The three are different
-lengths, so the combinations keep changing. `main` shuffles them; `debug`
-goes round in order; solo channels use the default look. The snapshot names
-the walk's `styleId` and `schemeId`, and a viewer's own `?style=`/`?scheme=`
-wins over them.
+Beside its mazes a channel keeps two more playlists and takes the next of
+each for every walk: one of colour schemes, and one of path and animation
+styles in pairs, so every pairing comes up equally often. `main` shuffles
+them; `debug` goes round in order; solo channels use the default look. The
+snapshot names the walk's `styleId`, `animationId` and `schemeId`, and a
+viewer's own `?style=`/`?animation=`/`?scheme=` wins over them. The channel
+sets the pace; the animation style sets how many dots there are.
 
 Channels that don't start themselves wait in `standby` (no alarm, no cost)
 and return to it after their pass. Presets live in `worker/src/presets.ts`;

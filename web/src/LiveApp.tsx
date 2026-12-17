@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChannelPayload } from '@unmazing-live/shared'
+import { animationFor, walkIn, type ChannelPayload } from '@unmazing-live/shared'
 import { LookPicker } from './components/LookPicker'
 import { MazeStage, type Frame } from './components/MazeStage'
 import { ChannelConnection } from './lib/channelConnection'
@@ -66,7 +66,8 @@ export default function LiveApp() {
     // The channel's look, unless this viewer has picked their own.
     const scheme = schemeById(look.scheme ?? current.schemeId)
     const style = styleFor(look.style ?? current.styleId)
-    return { maze, scheme, style, ...sceneAt(maze.maze, current.phase, elapsed, duration, current.walk) }
+    const walk = look.animation ? walkIn(animationFor(look.animation), current.walk) : current.walk
+    return { maze, scheme, style, ...sceneAt(maze.maze, current.phase, elapsed, duration, walk) }
   }, [connection])
 
   const interruptible = CHANNEL_ID !== 'main'
@@ -95,7 +96,7 @@ export default function LiveApp() {
             <span className="debug-readout debug-readout-left">
               {payload.phase}
               {payload.mazeId && ` · ${payload.mazeId}`}
-              {payload.mazeId && ` · ${styleFor(payload.styleId).id} + ${schemeById(payload.schemeId).id}`}
+              {payload.mazeId && ` · ${styleFor(payload.styleId).id} + ${animationFor(payload.animationId).id} + ${schemeById(payload.schemeId).id}`}
               {payload.phase !== 'standby' && ` · ${clock(payload.phaseEndsAt - connection.now())} left`}
               {payload.nextMazeId && ` · next ${payload.nextMazeId}`}
               {` · walk ${payload.walkNumber}`}
@@ -106,6 +107,7 @@ export default function LiveApp() {
           <LookPicker
             auto={{
               style: styleFor(payload?.styleId).id,
+              animation: animationFor(payload?.animationId).id,
               scheme: schemeById(payload?.schemeId).id,
             }}
           />

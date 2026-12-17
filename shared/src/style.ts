@@ -1,5 +1,5 @@
 /**
- * A visual style: how a walk is drawn. Shared code only knows the names —
+ * A path style: what the line of a maze looks like. Shared code only knows the names —
  * the drawing itself belongs to each client (see web/src/render/styles.ts).
  */
 export interface StyleListing {

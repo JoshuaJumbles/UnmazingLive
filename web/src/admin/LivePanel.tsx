@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ChannelPayload } from '@unmazing-live/shared'
+import { animationFor, type ChannelPayload } from '@unmazing-live/shared'
 import { api, snapshotOf } from './api'
 
 interface Props {
@@ -79,7 +79,7 @@ function ChannelCard({ id, note, attempt }: { id: string; note: string } & Props
         <dl>
           <dt>Showing</dt>
           <dd>
-            {payload.mazeId} · {payload.styleId} + {payload.schemeId}
+            {payload.mazeId} · {payload.styleId} + {animationFor(payload.animationId).id} + {payload.schemeId}
           </dd>
           <dt>Phase</dt>
           <dd>

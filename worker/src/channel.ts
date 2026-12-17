@@ -1,4 +1,13 @@
-import { DEFAULT_SCHEME_ID, DEFAULT_STYLE_ID, walkDurationMs, type ChannelSnapshot, type WalkPhase } from '@unmazing-live/shared';
+import {
+  animationFor,
+  DEFAULT_ANIMATION_ID,
+  DEFAULT_SCHEME_ID,
+  DEFAULT_STYLE_ID,
+  walkDurationMs,
+  walkIn,
+  type ChannelSnapshot,
+  type WalkPhase,
+} from '@unmazing-live/shared';
 import type { ChannelPreset } from './presets';
 
 /**
@@ -13,9 +22,9 @@ export interface ChannelState {
   snapshot: ChannelSnapshot;
   /** Maze ids still to play after the current one, in order. */
   queue: string[];
-  /** Styles and colour schemes still to come, each its own playlist.
-   * Absent on state saved before looks existed. */
-  styleQueue?: string[];
+  /** Still to come: path and animation styles as pairs (see pairOf), and
+   * colour schemes. Absent on state saved before these existed. */
+  pairQueue?: string[];
   schemeQueue?: string[];
 }
 
@@ -41,6 +50,13 @@ function orderPass(ids: string[], shuffle: boolean, random: RandomBelow, avoidFi
   }
   return pass;
 }
+
+/** A path style and an animation style, as one entry of a playlist. */
+const pairOf = (styleId: string, animationId: string) => `${styleId}+${animationId}`;
+
+/** Every pairing a channel plays, changing path style fastest. */
+const pairsIn = (preset: ChannelPreset) =>
+  preset.animationIds.flatMap((animationId) => preset.styleIds.map((styleId) => pairOf(styleId, animationId)));
 
 function window(phase: WalkPhase, now: number, durationMs: number) {
   return { phase, phaseStartedAt: now, phaseEndsAt: now + durationMs };
@@ -88,21 +104,24 @@ function beginNextMaze(state: ChannelState, preset: ChannelPreset, now: number, 
   if (rest.length === 0 && preset.autoStart) rest.push(...buildPass(preset, random, mazeId));
 
   const { shuffle } = preset;
-  const [styleId, styleQueue] = nextLook(state.styleQueue, preset.styleIds, shuffle, random, state.snapshot.styleId, DEFAULT_STYLE_ID);
+  const last = pairOf(state.snapshot.styleId, state.snapshot.animationId ?? DEFAULT_ANIMATION_ID);
+  const [pair, pairQueue] = nextLook(state.pairQueue, pairsIn(preset), shuffle, random, last, pairOf(DEFAULT_STYLE_ID, DEFAULT_ANIMATION_ID));
+  const [styleId, animationId] = pair.split('+');
   const [schemeId, schemeQueue] = nextLook(state.schemeQueue, preset.schemeIds, shuffle, random, state.snapshot.schemeId, DEFAULT_SCHEME_ID);
 
   return {
     queue: rest,
-    styleQueue,
+    pairQueue,
     schemeQueue,
     snapshot: {
       ...state.snapshot,
       ...window('intro', now, preset.restDurationsMs.intro),
       mazeId,
       styleId,
+      animationId,
       schemeId,
       nextMazeId: rest[0] ?? null,
-      walk: preset.walk,
+      walk: walkIn(animationFor(animationId), preset.pace),
       walkNumber: state.snapshot.walkNumber + 1,
     },
   };
@@ -118,8 +137,9 @@ export function createChannel(channelId: string, preset: ChannelPreset, now: num
       mazeId: null,
       nextMazeId: null,
       styleId: DEFAULT_STYLE_ID,
+      animationId: DEFAULT_ANIMATION_ID,
       schemeId: DEFAULT_SCHEME_ID,
-      walk: preset.walk,
+      walk: walkIn(animationFor(DEFAULT_ANIMATION_ID), preset.pace),
       walkNumber: 0,
     },
   };
@@ -147,7 +167,7 @@ export function advance(state: ChannelState, preset: ChannelPreset, now: number,
       const maze = preset.mazes.find((entry) => entry.id === snapshot.mazeId);
       // The maze was unpublished mid-intro: skip it.
       if (!maze) return beginNextMaze(state, preset, now, random);
-      return { ...state, snapshot: { ...snapshot, ...window('walking', now, walkDurationMs(maze, preset.walk)) } };
+      return { ...state, snapshot: { ...snapshot, ...window('walking', now, walkDurationMs(maze, snapshot.walk)) } };
     }
     case 'walking':
       return { ...state, snapshot: { ...snapshot, ...window('linger', now, preset.restDurationsMs.linger) } };

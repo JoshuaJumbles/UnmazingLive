@@ -1,7 +1,9 @@
 // Writes the Swift copy of what the iOS app shares with the web:
-// the colour schemes and the names of the styles. Run with `npm run
-// generate:swift` after changing shared/src/scheme.ts or style.ts.
+// the colour schemes and the names of the path and animation styles. Run
+// with `npm run generate:swift` after changing shared/src/scheme.ts,
+// style.ts or animation.ts.
 import { writeFileSync } from 'node:fs';
+import { ANIMATIONS, DEFAULT_ANIMATION_ID } from '../shared/src/animation.ts';
 import { DEFAULT_SCHEME_ID, SCHEMES } from '../shared/src/scheme.ts';
 import { DEFAULT_STYLE_ID, STYLES } from '../shared/src/style.ts';
 
@@ -34,6 +36,8 @@ enum GeneratedLooks {
     static let defaultSchemeId = ${q(DEFAULT_SCHEME_ID)}
     static let defaultStyleId = ${q(DEFAULT_STYLE_ID)}
     static let styleIds = ${list(STYLES.map((s) => s.id))}
+    static let defaultAnimationId = ${q(DEFAULT_ANIMATION_ID)}
+    static let animationIds = ${list(ANIMATIONS.map((a) => a.id))}
     static let schemes: [SchemeData] = [
 ${schemes}
     ]
@@ -42,4 +46,4 @@ ${schemes}
 
 const target = new URL('../ios/Unmazing/Generated/Looks.generated.swift', import.meta.url);
 writeFileSync(target, out);
-console.log(`Wrote ${SCHEMES.length} schemes and ${STYLES.length} style names to ios/Unmazing/Generated/Looks.generated.swift`);
+console.log(`Wrote ${SCHEMES.length} schemes and ${STYLES.length + ANIMATIONS.length} style names to ios/Unmazing/Generated/Looks.generated.swift`);

@@ -1,19 +1,23 @@
 import { useState } from 'react'
-import { STYLES } from '@unmazing-live/shared'
+import { ANIMATIONS, STYLES } from '@unmazing-live/shared'
 import { choose, look } from '../lib/look'
 import { useSchemes } from '../lib/schemes'
 
 /** Debug controls for this viewer's look. The `auto` ids are what plays
  * when nothing is picked. */
-export function LookPicker({ auto }: { auto: { style: string; scheme: string } }) {
+export function LookPicker({ auto }: { auto: { style: string; animation: string; scheme: string } }) {
   const [picked, setPicked] = useState({ ...look })
-  const schemes = useSchemes()
+  const parts = [
+    { part: 'style', title: 'Path style', entries: STYLES },
+    { part: 'animation', title: 'Animation style', entries: ANIMATIONS },
+    { part: 'scheme', title: 'Colour scheme', entries: useSchemes() },
+  ] as const
   return (
     <>
-      {(['style', 'scheme'] as const).map((part) => (
+      {parts.map(({ part, title, entries }) => (
         <select
           key={part}
-          title={part === 'style' ? 'Style' : 'Colour scheme'}
+          title={title}
           value={picked[part] ?? ''}
           onChange={(e) => {
             choose(part, e.target.value || null)
@@ -21,7 +25,7 @@ export function LookPicker({ auto }: { auto: { style: string; scheme: string } }
           }}
         >
           <option value="">Auto ({auto[part]})</option>
-          {(part === 'style' ? STYLES : schemes).map((entry) => (
+          {entries.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.title}
             </option>
