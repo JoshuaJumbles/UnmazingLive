@@ -118,7 +118,7 @@ export function pointAt(p: PreparedMaze, s: number): [number, number] {
 }
 
 /** The stretch of the walk between `a` and `b`, which lie on one loop, as points. */
-function pointsBetween(p: PreparedMaze, a: number, b: number): [number, number][] {
+export function pointsBetween(p: PreparedMaze, a: number, b: number): [number, number][] {
   const { points } = p.maze;
   const result = [pointAt(p, a)];
   const last = indexAt(p, b);

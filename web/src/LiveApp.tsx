@@ -66,8 +66,9 @@ export default function LiveApp() {
     // The channel's look, unless this viewer has picked their own.
     const scheme = schemeById(look.scheme ?? current.schemeId)
     const style = styleFor(look.style ?? current.styleId)
-    const walk = look.animation ? walkIn(animationFor(look.animation), current.walk) : current.walk
-    return { maze, scheme, style, ...sceneAt(maze.maze, current.phase, elapsed, duration, walk) }
+    const animation = animationFor(look.animation ?? current.animationId)
+    const walk = look.animation ? walkIn(animation, current.walk) : current.walk
+    return { maze, scheme, style, animationId: animation.id, ...sceneAt(maze.maze, current.phase, elapsed, duration, walk) }
   }, [connection])
 
   const interruptible = CHANNEL_ID !== 'main'

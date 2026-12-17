@@ -18,6 +18,9 @@ export interface AnimationStyle {
 export const ANIMATIONS: AnimationStyle[] = [
   // Three dots, each laying its colour over the last one's.
   { id: 'layered', title: 'Layered', dotCount: 3 },
+  // One dot, trailing a gradient that stretches as it goes: the whole of it
+  // always lies between the start of the walk and the dot.
+  { id: 'gradient', title: 'Gradient', dotCount: 1 },
 ];
 
 export const DEFAULT_ANIMATION_ID = 'layered';

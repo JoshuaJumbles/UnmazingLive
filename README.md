@@ -80,7 +80,8 @@ ones, colours and all). Channels rotate through whatever is published, and
 clients fetch the list, falling back to the schemes built into
 `shared/src/scheme.ts`. A scheme must keep the brightness rule (each trail
 stage brighter than the last, the finished trail clearly brighter than the
-unwalked path) before it can be published.
+unwalked path) before it can be published. It can also carry its own colours for
+the gradient animation; without them the gradient runs through the trail's.
 
 ```
 GET    /admin/schemes               every scheme, drafts included
@@ -139,9 +140,11 @@ whatever the channel is showing, in step with every other viewer.
   animation style and colour scheme, plus Skip/Stop on test channels
 - `?style=neon` — this viewer's own path style (`tube`, `neon`), which is
   what the line looks like; drawn from `web/src/render/styles.ts`
-- `?animation=layered` — this viewer's own animation style, which is how
-  many dots walk and how colour follows them; listed in
-  `shared/src/animation.ts`
+- `?animation=gradient` — this viewer's own animation style, which is how
+  many dots walk and how colour follows them: `layered` (three dots, each
+  laying its colour over the last) or `gradient` (one dot, trailing a
+  gradient that stretches as it goes). Listed in `shared/src/animation.ts`.
+  `main` plays only `layered` until the iOS app can draw `gradient`
 - `?scheme=sunrise` — this viewer's own colour scheme (`classic`, `sunrise`,
   `tide`); schemes live in `shared/src/scheme.ts`
 - `?local` — no server: plays a shuffled playlist from this tab's own clock.

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { IngestError, ingestSvg, loopsOf, overPieces, parseScheme, SchemeError, schemeProblems, SCHEMES, type Maze } from '@unmazing-live/shared';
+import { gradientColours, gradientOf, IngestError, ingestSvg, loopsOf, overPieces, parseScheme, SchemeError, schemeProblems, SCHEMES, type Maze } from '@unmazing-live/shared';
 import { isAdmin, mazeIdFrom, nameFrom, untitledName } from './admin';
 import { presetFor } from './presets';
 
@@ -182,6 +182,27 @@ describe('colour schemes', () => {
     expect(() => parseScheme({ ...classic, trail: ['#000000'] }, 'x')).toThrow(/three trail/);
     expect(() => parseScheme({ ...classic, title: ' ' }, 'x')).toThrow(/needs a name/);
     expect(parseScheme({ ...classic, wall: '#ABCDEF', extra: 1 }, 'mine')).toEqual({ ...classic, id: 'mine', wall: '#abcdef' });
+  });
+
+  it('a gradient of its own is optional, checked, and kept apart from the path', () => {
+    const classic = SCHEMES[0];
+    expect(gradientOf(classic)).toEqual(classic.trail);
+    const own = parseScheme({ ...classic, gradient: ['#FF8800', '#22ccff'] }, 'classic');
+    expect(gradientOf(own)).toEqual(['#ff8800', '#22ccff']);
+    expect(schemeProblems(own)).toEqual([]);
+    expect(parseScheme({ ...classic, gradient: null }, 'classic')).toEqual(classic);
+    for (const gradient of [['#ffffff'], Array(7).fill('#ffffff'), ['#ffffff', 'red'], 'red']) {
+      expect(() => parseScheme({ ...classic, gradient }, 'x')).toThrow(SchemeError);
+    }
+    expect(schemeProblems({ ...classic, gradient: ['#ffffff', classic.path] })).toEqual([
+      'Every gradient colour should be brighter than the unwalked path.',
+    ]);
+  });
+
+  it('a gradient passes exactly through its colours', () => {
+    const colours = gradientColours(['#f2282e', '#f6e32e', '#ffffff'], 129);
+    expect([colours[0], colours[64], colours[128]]).toEqual(['#f2282e', '#f6e32e', '#ffffff']);
+    expect(new Set(colours).size).toBeGreaterThan(120);
   });
 
   it('a channel rotates through the published schemes', () => {
