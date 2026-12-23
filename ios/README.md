@@ -32,3 +32,13 @@ animation style this build does not know plays in the default one.
 `-api http://localhost:8789` (debug builds) a local worker.
 `-style neon -animation gradient -scheme tide`, or any of the three, plays
 every walk in that look, as the website's `?style=` and the rest do.
+
+## App icon
+
+`Assets.xcassets/AppIcon.appiconset/AppIcon.png` is drawn by a script, in
+the colours the Bookshelf Poster and Sheet Slicer icons use. To change it,
+edit the script and run it again from the repository root:
+
+```sh
+swift tools/make-app-icon.swift ios/Unmazing/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+```
